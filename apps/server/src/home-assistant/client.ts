@@ -1,0 +1,360 @@
+import WebSocket, { type RawData } from "ws";
+import { z } from "zod";
+import type { EntityState, HomeAssistantDataSource } from "../data-sources/contracts.js";
+import type { HomeAssistantServerConfig } from "../config.js";
+import { HomeAssistantStateStore } from "./state-store.js";
+
+export type HomeAssistantConnectionStatus =
+  | "disabled"
+  | "connecting"
+  | "authenticating"
+  | "snapshotting"
+  | "connected"
+  | "connection_error"
+  | "auth_error"
+  | "timeout"
+  | "disconnected";
+
+export interface HomeAssistantStatus {
+  status: HomeAssistantConnectionStatus;
+  detail?: string;
+}
+
+const haContextSchema = z.object({
+  id: z.string().optional(),
+}).passthrough();
+
+const haStateSchema = z.object({
+  entity_id: z.string().min(1),
+  state: z.string(),
+  attributes: z.record(z.string(), z.unknown()).default({}),
+  last_changed: z.string().default(""),
+  last_updated: z.string().default(""),
+  context: haContextSchema.optional(),
+}).passthrough();
+
+const haMessageSchema = z.object({
+  type: z.string().optional(),
+  id: z.number().optional(),
+  success: z.boolean().optional(),
+  result: z.unknown().optional(),
+  event: z.unknown().optional(),
+}).passthrough();
+
+export function normalizeHomeAssistantState(raw: unknown): EntityState {
+  const state = haStateSchema.parse(raw);
+  return {
+    entityId: state.entity_id,
+    state: state.state,
+    attributes: state.attributes,
+    lastChanged: state.last_changed,
+    lastUpdated: state.last_updated,
+    contextId: state.context?.id ?? null,
+  };
+}
+
+export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
+  private socket: WebSocket | undefined;
+  private reconnectTimer: NodeJS.Timeout | undefined;
+  private connectionTimer: NodeJS.Timeout | undefined;
+  private heartbeatTimer: NodeJS.Timeout | undefined;
+  private stopped = false;
+  private authenticated = false;
+  private reconnectAttempt = 0;
+  private nextRequestId = 1;
+  private status: HomeAssistantStatus = { status: "disconnected" };
+  private readonly statusListeners = new Set<(status: HomeAssistantStatus) => void>();
+
+  constructor(
+    private readonly config: HomeAssistantServerConfig,
+    private readonly store: HomeAssistantStateStore,
+  ) {}
+
+  subscribeStatus(listener: (status: HomeAssistantStatus) => void): () => void {
+    this.statusListeners.add(listener);
+    listener(this.status);
+    return () => this.statusListeners.delete(listener);
+  }
+
+  getStatus(): HomeAssistantStatus {
+    return this.status;
+  }
+
+  async getEntities(): Promise<EntityState[]> {
+    return Object.values(this.store.getStates());
+  }
+
+  async subscribeToStateChanges(
+    onChange: (entity: EntityState) => void,
+    onUnavailable: (entityId: string) => void,
+  ): Promise<() => void> {
+    return this.store.subscribe((event) => {
+      if (event.type === "change" && event.newState) {
+        onChange(event.newState);
+        if (event.newState.state === "unavailable" || event.newState.state === "unknown") {
+          onUnavailable(event.entityId);
+        }
+      }
+      if (event.type === "change" && !event.newState) {
+        onUnavailable(event.entityId);
+      }
+    });
+  }
+
+  async callService(_domain: string, _service: string, _data: Record<string, unknown>): Promise<void> {
+    throw new Error("Home Assistant service calls are not enabled in read-only mode");
+  }
+
+  start(): void {
+    if (!this.config.url || !this.config.token) {
+      this.setStatus({ status: "disabled" });
+      return;
+    }
+    this.stopped = false;
+    this.connect();
+  }
+
+  close(): void {
+    this.stopped = true;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+    if (this.connectionTimer) clearTimeout(this.connectionTimer);
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.reconnectTimer = undefined;
+    this.connectionTimer = undefined;
+    this.heartbeatTimer = undefined;
+    this.authenticated = false;
+    if (this.socket) {
+      const socket = this.socket;
+      this.socket = undefined;
+      if (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING) {
+        socket.close(1000, "Backend shutdown");
+      }
+    }
+    this.setStatus({ status: "disconnected" });
+  }
+
+  private connect(): void {
+    if (this.stopped || !this.config.url || !this.config.token) return;
+    if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
+
+    this.authenticated = false;
+    this.store.replaceSnapshot([]);
+    this.setStatus({ status: "connecting" });
+
+    try {
+      this.socket = new WebSocket(this.config.url);
+    } catch {
+      this.setStatus({ status: "connection_error", detail: "Could not create the Home Assistant connection" });
+      this.scheduleReconnect();
+      return;
+    }
+
+    this.connectionTimer = setTimeout(() => {
+      this.setStatus({ status: "timeout", detail: "Home Assistant connection timed out" });
+      this.socket?.terminate();
+    }, this.config.connectionTimeoutMs);
+
+    this.socket.once("open", () => {
+      this.setStatus({ status: "authenticating" });
+    });
+
+    const socket = this.socket;
+    socket.on("message", (raw: RawData) => {
+      this.handleMessage(socket, raw);
+    });
+
+    this.socket.once("close", () => {
+      if (this.connectionTimer) clearTimeout(this.connectionTimer);
+      if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+      this.authenticated = false;
+      if (this.stopped) return;
+      if (this.status.status === "auth_error") return;
+      if (this.status.status === "timeout") {
+        this.scheduleReconnect();
+        return;
+      }
+      this.setStatus({ status: "connection_error", detail: "Home Assistant connection closed" });
+      this.scheduleReconnect();
+    });
+
+    this.socket.once("error", () => {
+      // Close handling owns reconnection and status reporting.
+    });
+  }
+
+  private handleMessage(socket: WebSocket, raw: RawData): void {
+    if (this.socket !== socket) return;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(raw.toString());
+    } catch {
+      this.setStatus({ status: "connection_error", detail: "Received invalid data from Home Assistant" });
+      this.socket?.close();
+      return;
+    }
+
+    const messageResult = haMessageSchema.safeParse(parsed);
+    if (!messageResult.success) {
+      this.setStatus({ status: "connection_error", detail: "Received an unsupported Home Assistant message" });
+      this.socket?.close();
+      return;
+    }
+    const message = messageResult.data;
+
+    if (message.type === "auth_required") {
+      this.setStatus({ status: "authenticating" });
+      this.socket?.send(JSON.stringify({
+        type: "auth",
+        access_token: this.config.token,
+      }));
+      return;
+    }
+
+    if (message.type === "auth_ok") {
+      this.authenticated = true;
+      this.setStatus({ status: "snapshotting" });
+      this.requestGetStates();
+      return;
+    }
+
+    if (message.type === "auth_invalid") {
+      if (this.connectionTimer) clearTimeout(this.connectionTimer);
+      this.setStatus({ status: "auth_error", detail: "Home Assistant rejected the access token" });
+      this.socket?.close();
+      return;
+    }
+
+    if (message.type === "pong") return;
+
+    if (message.type === "event") {
+      this.handleStateChangedEvent(message.event);
+      return;
+    }
+
+    if (typeof message.id === "number" && message.success === true) {
+      if (message.id === 1) {
+        this.handleStateSnapshot(message.result);
+        return;
+      }
+      if (message.id === 2) {
+        this.reconnectAttempt = 0;
+        if (this.connectionTimer) clearTimeout(this.connectionTimer);
+        this.setStatus({ status: "connected" });
+        this.startHeartbeat();
+      }
+      return;
+    }
+
+    if (typeof message.id === "number" && message.success === false) {
+      this.setStatus({
+        status: "connection_error",
+        detail: message.id === 1
+          ? "Home Assistant rejected the state snapshot request"
+          : "Home Assistant rejected the state change subscription",
+      });
+      this.socket?.close();
+    }
+  }
+
+  private requestGetStates(): void {
+    this.nextRequestId = 1;
+    this.socket?.send(JSON.stringify({ id: 1, type: "get_states" }));
+  }
+
+  private handleStateSnapshot(result: unknown): void {
+    if (!Array.isArray(result)) {
+      this.setStatus({ status: "connection_error", detail: "Home Assistant returned an invalid state snapshot" });
+      this.socket?.close();
+      return;
+    }
+
+    const states: EntityState[] = [];
+    for (const raw of result) {
+      try {
+        states.push(normalizeHomeAssistantState(raw));
+      } catch {
+        // Ignore malformed individual states; they must not poison a complete snapshot.
+      }
+    }
+    this.store.replaceSnapshot(states);
+    this.socket?.send(JSON.stringify({
+      id: 2,
+      type: "subscribe_events",
+      event_type: "state_changed",
+    }));
+  }
+
+  private handleStateChangedEvent(event: unknown): void {
+    const eventSchema = z.object({
+      event_type: z.literal("state_changed").optional(),
+      data: z.object({
+        entity_id: z.string().min(1).optional(),
+        old_state: z.unknown().nullable().optional(),
+        new_state: z.unknown().nullable().optional(),
+      }).passthrough(),
+    }).passthrough();
+    const parsed = eventSchema.safeParse(event);
+    if (!parsed.success) return;
+    const entityId = parsed.data.data.entity_id ??
+      (parsed.data.data.new_state && typeof parsed.data.data.new_state === "object" &&
+       "entity_id" in parsed.data.data.new_state
+        ? String(parsed.data.data.new_state.entity_id)
+        : parsed.data.data.old_state && typeof parsed.data.data.old_state === "object" &&
+          "entity_id" in parsed.data.data.old_state
+          ? String(parsed.data.data.old_state.entity_id)
+          : undefined);
+    if (!entityId) return;
+
+    let oldState: EntityState | null = null;
+    let newState: EntityState | null = null;
+    try {
+      if (parsed.data.data.old_state) oldState = normalizeHomeAssistantState(parsed.data.data.old_state);
+    } catch {
+      oldState = null;
+    }
+    try {
+      if (parsed.data.data.new_state) newState = normalizeHomeAssistantState(parsed.data.data.new_state);
+    } catch {
+      newState = null;
+    }
+
+    this.store.applyChange(entityId, oldState, newState);
+  }
+
+  private startHeartbeat(): void {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    this.heartbeatTimer = setInterval(() => {
+      if (this.socket?.readyState === WebSocket.OPEN) {
+        this.socket.send(JSON.stringify({ id: this.nextRequestId++, type: "ping" }));
+      }
+    }, 30_000);
+  }
+
+  private scheduleReconnect(): void {
+    if (this.stopped || this.status.status === "auth_error") return;
+    if (this.reconnectTimer) return;
+
+    const configuredAttemptLimit = this.config.reconnectMaxAttempts;
+    if (configuredAttemptLimit > 0 && this.reconnectAttempt >= configuredAttemptLimit) {
+      this.setStatus({ status: "disconnected", detail: "Home Assistant reconnect limit reached" });
+      return;
+    }
+
+    const exponential = Math.min(
+      this.config.reconnectBaseMs * (2 ** this.reconnectAttempt),
+      this.config.reconnectMaxMs,
+    );
+    const jitter = Math.floor(Math.random() * (this.config.reconnectJitterMs + 1));
+    const delay = exponential + jitter;
+    this.reconnectAttempt += 1;
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = undefined;
+      this.connect();
+    }, delay);
+  }
+
+  private setStatus(status: HomeAssistantStatus): void {
+    this.status = status;
+    for (const listener of this.statusListeners) listener(status);
+  }
+}

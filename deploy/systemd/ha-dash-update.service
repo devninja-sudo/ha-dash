@@ -1,0 +1,16 @@
+[Unit]
+Description=Check, prepare, and activate a ha-dash software update
+Wants=network-online.target
+After=network-online.target ha-dash.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+WorkingDirectory=/opt/ha-dash
+Environment=PATH=/opt/ha-dash/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+ExecStart=/opt/ha-dash/node/bin/node /opt/ha-dash/current/scripts/update.mjs
+TimeoutStartSec=45min
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ha-dash-update

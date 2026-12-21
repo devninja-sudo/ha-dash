@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=ha-dash Chromium kiosk
+Comment=Open the local ha-dash dashboard in kiosk mode
+Exec=/opt/ha-dash/current/scripts/kiosk.sh
+Terminal=false
+X-GNOME-Autostart-enabled=true

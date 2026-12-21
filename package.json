@@ -1,0 +1,25 @@
+{
+  "name": "ha-dash",
+  "private": true,
+  "version": "0.1.0",
+  "description": "A local-first smart home dashboard for Home Assistant",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "dependencies": {
+    "zod": "4.6.7"
+  },
+  "workspaces": [
+    "apps/server",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "dev:server": "npm run dev --workspace @ha-dash/server",
+    "dev:web": "npm run dev --workspace @ha-dash/web",
+    "build": "npm run build --workspaces --if-present",
+    "test": "node --test scripts/*.test.mjs && npm run test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  }
+}

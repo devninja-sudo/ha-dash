@@ -1,0 +1,12 @@
+[Unit]
+Description=Periodically check for ha-dash releases
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=1d
+RandomizedDelaySec=15min
+Persistent=true
+Unit=ha-dash-update.service
+
+[Install]
+WantedBy=timers.target

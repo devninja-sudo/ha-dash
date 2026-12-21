@@ -1,0 +1,38 @@
+[Unit]
+Description=ha-dash local smart-home dashboard
+Wants=network-online.target
+After=network-online.target local-fs.target
+ConditionPathExists=/opt/ha-dash/current/apps/server/dist/apps/server/src/index.js
+ConditionPathExists=/opt/ha-dash/current/apps/web/dist/index.html
+
+[Service]
+Type=simple
+User=ha-dash
+Group=ha-dash
+WorkingDirectory=/opt/ha-dash/current
+EnvironmentFile=/etc/ha-dash/ha-dash.env
+Environment=PATH=/opt/ha-dash/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
+ExecStartPre=/usr/bin/test -r /opt/ha-dash/current/apps/web/dist/index.html
+ExecStart=/opt/ha-dash/node/bin/node /opt/ha-dash/current/apps/server/dist/apps/server/src/index.js
+Restart=on-failure
+RestartSec=5s
+TimeoutStartSec=30s
+TimeoutStopSec=20s
+KillSignal=SIGTERM
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+ReadWritePaths=/var/lib/ha-dash
+ReadOnlyPaths=/opt/ha-dash
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ha-dash
+
+[Install]
+WantedBy=multi-user.target
