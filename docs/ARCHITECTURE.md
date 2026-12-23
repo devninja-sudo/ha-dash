@@ -4,7 +4,7 @@
 
 Das Projekt enthält ein React-Frontend, einen Node.js-HTTP-/WebSocket-Server, ein gemeinsames Nachrichtenprotokoll und eine initialisierte SQLite-Datei. Im Produktionsbetrieb liefert derselbe Node-HTTP-Server die gebauten Frontenddateien, den Backend-Healthcheck (`GET /api/health`) und `/ws` aus. systemd-, Chromium-Kiosk- und Update-Deployment-Dateien sind unter `deploy/` und `scripts/` vorhanden.
 
-Read-only-Home-Assistant-Verbindung und Dashboard-Verteilung sind implementiert. Noch nicht implementiert sind VictoriaMetrics, HA-Dienstaufrufe, Dashboard-CRUD, Benutzeranmeldung, Widget-Editor und ECharts-Diagramme.
+Read-only-Home-Assistant-Verbindung, Dashboard-Verteilung und die serverseitige VictoriaMetrics-Read-only-Integration sind implementiert. Das Frontend zeigt ein konfigurierbares Touch-Raster mit Energiefluss, historischen ECharts-Zeitreihen und HA-Entitäten. Noch nicht implementiert sind HA-Dienstaufrufe, Dashboard-CRUD, Benutzeranmeldung und Widget-Editor.
 
 ## Bausteine
 
@@ -15,7 +15,7 @@ Chromium / Browser
        ▼
   apps/server (Node.js, ws, HTTP)
        ├── HomeAssistantDataSource (Read-only-WebSocket-Implementierung)
-       ├── MetricsDataSource (Vertrag, noch keine Implementierung)
+       ├── MetricsDataSource (VictoriaMetrics-HTTP-Client, Read-only)
        └── SQLite (Dashboards, Einstellungen, Metrik-Cache)
 ```
 
@@ -41,11 +41,24 @@ SQLite passt zum Einzelgerät und erfordert keinen separaten Datenbankdienst. `b
 
 ### Diagramme und Layout
 
-Apache ECharts ist für Diagramme vorgesehen. Wegen Paketumfang und fehlendem Diagramm-Code wird es zunächst nicht installiert. Beim tatsächlichen Einsatz nur benötigte Module registrieren und auf dem Pi Rendering-/Datenmengen messen. React Grid Layout ist als Option für das spätere 24-Spalten-Raster vorgesehen; Touchbedienung, Breakpoints und Laufzeitkosten werden vor Aufnahme geprüft. Der Editor bleibt bis dahin unabhängig von einer konkreten Layoutbibliothek.
+Apache ECharts 6.1.0 wird für Zeitreihen verwendet; nur LineChart, BarChart, Grid,
+Tooltip und Canvas-Renderer werden registriert. Der Chart-Code wird erst bei
+vorhandenen Ergebnissen dynamisch geladen. npm-Metadaten vom 23. Dezember 2026:
+keine deklarierten Engine- oder React-Peer-Einschränkungen, keine nativen
+Laufzeitmodule, rund 60 MB Paketgröße entpackt. Rendering, Speicherbedarf und Touch auf
+dem Pi bleiben auf realer Hardware zu messen.
+
+Ein CSS-Raster für 1920 × 1080 bietet drei Widgetgrößen. Die validierte
+V2-Browser-Konfiguration speichert bis zu zwölf Widgets mit stabilen IDs,
+Reihenfolge und HA-IDs beziehungsweise PromQL. V1 wird beim Lesen übernommen,
+aber erst beim expliziten Speichern als V2 geschrieben; V1 bleibt bestehen.
+Die Konfiguration ist lokal pro Browser und kein serverseitiges Dashboard-CRUD. Einstellungen bleiben
+außerhalb der Programmversion, werden aber nicht zwischen Browsern übertragen.
+Ein Drag-and-drop-Editor und React Grid Layout sind noch nicht implementiert.
 
 ### Verbindungs- und Vertrauensmodell
 
-Frontend-Verbindungen werden nach Abbruch mit exponentiellem Backoff bis 15 Sekunden wiederholt. Zukünftige externe Datenquellen benötigen zusätzlich Timeout, Wiederanlauf und Fehlerzustände. Der Entwicklungsserver bindet standardmäßig an `0.0.0.0`, damit Zugriff aus dem Heimnetz möglich ist. Im aktuellen Scaffold fehlt Authentifizierung; nur im vertrauenswürdigen LAN betreiben.
+Frontend-Verbindungen werden nach Abbruch mit exponentiellem Backoff bis 15 Sekunden wiederholt. Externe Datenquellen verwenden Timeouts und Fehlerzustände. Der Entwicklungsserver bindet standardmäßig an `0.0.0.0`, damit Zugriff aus dem Heimnetz möglich ist. Im aktuellen Scaffold fehlt Authentifizierung; nur im vertrauenswürdigen LAN betreiben.
 
 ## Laufzeit und Konfiguration
 
@@ -61,9 +74,11 @@ SQLite-Migrationen liegen als nummerierte SQL-Dateien in `apps/server/migrations
 
 ### WebSocket-Protokoll
 
-Gemeinsame Zod-Schemas in `shared/protocol.ts` validieren eingehende und ausgehende Nachrichten zur Laufzeit. TypeScript-Typen werden daraus abgeleitet. Das Protokoll steht auf Version 1, verwendet Request-IDs für Ping und Snapshot-Anfragen, Sequenznummern für Servernachrichten und strukturierte Fehlercodes. Die maximale Nutzlast beträgt 64 KiB.
+Gemeinsame Zod-Schemas in `shared/protocol.ts` validieren Nachrichten zur Laufzeit. TypeScript-Typen werden daraus abgeleitet. Das Protokoll steht auf Version 1, verwendet Request-IDs für Ping, Snapshot- und Metrikanfragen, Sequenznummern für Servernachrichten und strukturierte Fehlercodes. Eingehende Nutzlasten sind auf 64 KiB begrenzt; für Metrikantworten gilt zusätzlich das konfigurierte Größenlimit.
 
-Die Basis für Snapshot-/Resync befindet sich in `system.snapshot.request`, `ha.snapshot` und `ha.state_changed`. Die HA-Datenquelle liefert Snapshot-ID, Cursor und Sequenz. VictoriaMetrics ist noch nicht angebunden.
+Die Basis für Snapshot-/Resync befindet sich in `system.snapshot.request`, `ha.snapshot` und `ha.state_changed`. Die HA-Datenquelle liefert Snapshot-ID, Cursor und Sequenz. `metrics.request`, `metrics.cancel`, `metrics.result` und `metrics.status` stellen die Read-only-Metrikabfragen bereit. Sequenzen werden pro WebSocket-Verbindung vergeben.
+
+Der VictoriaMetrics-Client nutzt ausschließlich die dokumentierten Lese-Endpunkte, begrenzt Zeiträume, Anfragen, Antworten und Parallelität und hält vollständige Serien mit Labels in einem persistenten SQLite-Cache. Konfiguration, Grenzen und Offline-Verhalten stehen in `docs/VICTORIAMETRICS.md`.
 
 ## Home-Assistant Read-only-Phase
 
@@ -76,9 +91,9 @@ Das HA-Access-Token ist nur in der Serverkonfiguration. Es wird nicht an Zod-Ser
 ## Geplante Erweiterungspunkte
 
 1. Home Assistant: bestehende Read-only-WebSocket-Abfrage; spätere REST-Ergänzungen und kontrollierte Dienstaufrufe.
-2. VictoriaMetrics: eigener HTTP-Client für Range-Abfragen, der durch den SQLite-Zeitreihen-Cache bedient wird.
+2. VictoriaMetrics: bestehender HTTP-Client für Instant-, Range- und Erkundungsabfragen mit SQLite-Cache.
 3. Dashboard-API und Editor: persistente Dashboard-Definitionen; 24-Spalten-Raster und modulare Widgets.
-4. Produktive Integrationen und UI: VictoriaMetrics, Dashboard-CRUD, Widget-Registry und Touch-Editor; Deployment-Basis ist bereits umgesetzt.
+4. Produktive UI: Dashboard-CRUD, Widget-Registry und Touch-Editor; Deployment-Basis ist bereits umgesetzt.
 
 ## Raspberry-Pi-Deployment
 

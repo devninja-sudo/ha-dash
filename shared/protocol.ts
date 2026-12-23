@@ -15,6 +15,13 @@ export const errorCodeSchema = z.enum([
   "INTERNAL_ERROR",
   "HA_NOT_CONFIGURED",
   "HA_UNAVAILABLE",
+  "VM_DISABLED",
+  "VM_UNAVAILABLE",
+  "VM_TIMEOUT",
+  "VM_BUSY",
+  "VM_INVALID_QUERY",
+  "VM_RESPONSE_TOO_LARGE",
+  "VM_CANCELLED",
 ]);
 
 export const haEntityStateSchema = z.object({
@@ -51,9 +58,36 @@ export const snapshotRequestSchema = z.object({
   sinceSequence: sequenceSchema.optional(),
 }).strict();
 
+const metricExpressionSchema = z.string().min(1).max(8192).refine(
+  (value) => value.trim().length > 0 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value),
+);
+const metricTime = z.number().int().nonnegative().max(8_640_000_000_000_000);
+const metricsOperationSchema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("instant"), expression: metricExpressionSchema, timeMs: metricTime }).strict(),
+  z.object({ operation: z.literal("range"), expression: metricExpressionSchema, startMs: metricTime, endMs: metricTime, stepSeconds: z.number().int().positive() }).strict(),
+  z.object({ operation: z.literal("metric_names"), startMs: metricTime, endMs: metricTime }).strict(),
+  z.object({ operation: z.literal("labels"), startMs: metricTime, endMs: metricTime }).strict(),
+  z.object({ operation: z.literal("label_values"), label: z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/).max(256), startMs: metricTime, endMs: metricTime }).strict(),
+  z.object({ operation: z.literal("series"), match: metricExpressionSchema, startMs: metricTime, endMs: metricTime }).strict(),
+]);
+export const metricsRequestSchema = z.object({
+  type: z.literal("metrics.request"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  query: metricsOperationSchema,
+}).strict();
+export const metricsCancelSchema = z.object({
+  type: z.literal("metrics.cancel"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  targetRequestId: requestIdSchema,
+}).strict();
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   clientPingSchema,
   snapshotRequestSchema,
+  metricsRequestSchema,
+  metricsCancelSchema,
 ]);
 
 export const serverHelloSchema = z.object({
@@ -124,6 +158,29 @@ export const serverHaStateChangedSchema = z.object({
   newState: haEntityStateSchema.nullable(),
 }).strict();
 
+export const metricSeriesSchema = z.object({
+  labels: z.record(z.string(), z.string()),
+  points: z.array(z.object({ timestampMs: metricTime, value: z.string() }).strict()),
+}).strict();
+export const serverMetricsResultSchema = z.object({
+  type: z.literal("metrics.result"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  sequence: sequenceSchema,
+  result: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("series"), series: z.array(metricSeriesSchema), cached: z.boolean(), stale: z.boolean() }).strict(),
+    z.object({ kind: z.literal("strings"), values: z.array(z.string()) }).strict(),
+    z.object({ kind: z.literal("labels"), values: z.array(z.record(z.string(), z.string())) }).strict(),
+    z.object({ kind: z.literal("cancelled") }).strict(),
+  ]),
+}).strict();
+export const serverMetricsStatusSchema = z.object({
+  type: z.literal("metrics.status"),
+  protocolVersion: protocolVersionSchema,
+  sequence: sequenceSchema,
+  status: z.enum(["disabled", "connecting", "connected", "error"]),
+}).strict();
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   serverHelloSchema,
   serverPongSchema,
@@ -133,7 +190,11 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   serverHaStatusSchema,
   serverHaSnapshotSchema,
   serverHaStateChangedSchema,
+  serverMetricsResultSchema,
+  serverMetricsStatusSchema,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 export type ServerMessage = z.infer<typeof serverMessageSchema>;
+export type MetricsQuery = z.infer<typeof metricsOperationSchema>;
+export type MetricsResult = z.infer<typeof serverMetricsResultSchema>["result"];

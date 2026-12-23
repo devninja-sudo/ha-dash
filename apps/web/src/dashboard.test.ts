@@ -1,0 +1,102 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CONFIG_KEY, LEGACY_CONFIG_KEY, defaultConfig, newWidget, parseEntityIds, readConfig, validateConfig } from "./dashboard-config.js";
+import { EnergyWidget } from "./EnergyWidget.js";
+import { EntityWidget } from "./EntityWidget.js";
+import { entityName, entityValue, formatPower, powerWatts, seriesName } from "./values.js";
+import type { Entity } from "./use-dashboard.js";
+
+const entity = (state: string, attributes: Record<string, unknown> = {}): Entity => ({
+  entityId: "sensor.room", state, attributes, lastChanged: "", lastUpdated: "", contextId: null,
+});
+
+test("validates saved widget configuration and reports broken storage", () => {
+  assert.deepEqual(readConfig({ getItem: () => null }).config, defaultConfig);
+  const config = { version: 2, widgets: [
+    { ...newWidget("chart", "first"), presentation: "bar" },
+    { ...newWidget("chart", "second"), expression: "sensor_power" },
+    { ...newWidget("entities", "third"), ids: ["sensor.room"] },
+  ] };
+  assert.deepEqual(readConfig({ getItem: () => JSON.stringify(config) }).config, config);
+  assert.match(readConfig({ getItem: () => "not json" }).error ?? "", /nicht lesbar/);
+  assert.match(readConfig({ getItem: () => JSON.stringify({ ...config, widgets: [{ ...config.widgets[0], size: "huge" }] }) }).error ?? "", /ungültig/);
+  assert.throws(() => validateConfig({ ...config, widgets: [config.widgets[0], config.widgets[0]] }));
+  assert.throws(() => validateConfig({ ...config, widgets: [{ ...config.widgets[2], ids: Array.from({ length: 31 }, () => "sensor.room") }] }));
+  assert.deepEqual(parseEntityIds("sensor.a, sensor.b\nsensor.a\n\nlight.c"), ["sensor.a", "sensor.b", "light.c"]);
+});
+
+test("migrates legacy settings in memory and prefers valid v2 without overwriting v1", () => {
+  const legacy = {
+    energy: { size: "half", solar: "sensor.pv", grid: "", home: "", battery: "", batteryLevel: "", batteryPositive: "discharge" },
+    chart: { size: "compact", expression: "power{area=\"house\"}", unit: "W" },
+    entities: { size: "wide", ids: ["sensor.room", "light.kitchen"] },
+  };
+  const entries = new Map([[LEGACY_CONFIG_KEY, JSON.stringify(legacy)]]);
+  const storage = { getItem: (key: string) => entries.get(key) ?? null };
+  const migrated = readConfig(storage).config;
+  assert.deepEqual(migrated.widgets, [
+    { ...legacy.energy, type: "energy", id: "energy" },
+    { ...legacy.chart, type: "chart", id: "chart", title: "", presentation: "line" },
+    { ...legacy.entities, type: "entities", id: "entities", title: "" },
+  ]);
+  assert.equal(entries.has(CONFIG_KEY), false);
+  entries.set(CONFIG_KEY, JSON.stringify({ version: 2, widgets: [] }));
+  assert.deepEqual(readConfig(storage).config.widgets, []);
+  entries.set(CONFIG_KEY, "bad");
+  assert.match(readConfig(storage).error ?? "", /nicht lesbar/);
+  assert.equal(entries.get(LEGACY_CONFIG_KEY), JSON.stringify(legacy));
+});
+
+test("formats real entity states and handles missing, unavailable and power units", () => {
+  assert.equal(entityName(entity("20", { friendly_name: "Wohnzimmer" }), "sensor.room"), "Wohnzimmer");
+  assert.equal(entityValue(entity("21.2", { unit_of_measurement: "°C" })), "21.2 °C");
+  assert.equal(entityValue(entity("on")), "An");
+  assert.equal(entityValue(entity("unknown")), "Unbekannt");
+  assert.equal(entityValue(entity("unavailable")), "Nicht verfügbar");
+  assert.equal(entityValue(undefined), "Nicht gefunden");
+  assert.equal(powerWatts(entity("-1.5", { unit_of_measurement: "kW" })), -1500);
+  assert.equal(powerWatts(entity("unavailable", { unit_of_measurement: "W" })), undefined);
+  assert.equal(powerWatts(entity("10", { unit_of_measurement: "V" })), undefined);
+  assert.equal(powerWatts(entity("1e308", { unit_of_measurement: "MW" })), undefined);
+  assert.equal(formatPower(-1500), "-1,5 kW");
+  assert.equal(seriesName({ __name__: "power", room: "one" }, 0), "power (room=one)");
+});
+
+test("renders energy direction and offline entity states without fabricated readings", () => {
+  const energy = newWidget("energy", "energy");
+  assert.equal(energy.type, "energy");
+  if (energy.type !== "energy") throw new Error("Expected energy widget");
+  const config = { ...energy, solar: "solar", grid: "grid", battery: "battery", batteryLevel: "level" };
+  const entities = {
+    solar: entity("1500", { unit_of_measurement: "W" }),
+    grid: entity("-400", { unit_of_measurement: "W" }),
+    battery: entity("300", { unit_of_measurement: "W" }),
+    level: entity("65", { unit_of_measurement: "%" }),
+  };
+  const html = renderToStaticMarkup(createElement(EnergyWidget, { config, entities, connected: true, onConfigure: () => {} }));
+  assert.match(html, /1,5 kW/);
+  assert.match(html, /Einspeisung/);
+  assert.match(html, /65 % · Laden/);
+  assert.equal((html.match(/flow-active--reverse/g) ?? []).length, 2);
+  assert.equal((html.match(/marker-start=/g) ?? []).length, 2);
+  const offline = renderToStaticMarkup(createElement(EntityWidget, {
+    config: { type: "entities", id: "entities", size: "wide", title: "", ids: ["sensor.room"] }, entities: {}, connected: false, onConfigure: () => {},
+  }));
+  assert.match(offline, /Nicht verfügbar/);
+  assert.doesNotMatch(offline, /Nicht gefunden/);
+});
+
+test("multiple energy widgets use distinct marker IDs and only draw known flows", () => {
+  const widget = newWidget("energy", "first");
+  if (widget.type !== "energy") throw new Error("Expected energy widget");
+  const html = renderToStaticMarkup(createElement("div", null,
+    createElement(EnergyWidget, { config: widget, entities: {}, connected: true, onConfigure: () => {} }),
+    createElement(EnergyWidget, { config: { ...widget, id: "second" }, entities: {}, connected: true, onConfigure: () => {} }),
+  ));
+  const ids = [...html.matchAll(/<marker id="([^"]+)"/g)].map((match) => match[1]);
+  assert.equal(ids.length, 2);
+  assert.notEqual(ids[0], ids[1]);
+  assert.doesNotMatch(html, /flow-active/);
+});

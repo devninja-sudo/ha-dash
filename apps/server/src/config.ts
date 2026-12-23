@@ -10,6 +10,22 @@ export interface ServerConfig {
   webDirectory: string;
   mode: "development" | "production";
   homeAssistant: HomeAssistantServerConfig;
+  victoriaMetrics: VictoriaMetricsConfig;
+}
+
+export interface VictoriaMetricsConfig {
+  url?: string | undefined;
+  bearerToken?: string | undefined;
+  timeoutMs: number;
+  maxConcurrent: number;
+  maxRangeMs: number;
+  minStepSeconds: number;
+  maxSamples: number;
+  maxSeries: number;
+  maxResponseBytes: number;
+  cacheTtlMs: number;
+  instantCacheTtlMs: number;
+  cacheMaxBytes: number;
 }
 
 export interface ConfigOptions {
@@ -31,7 +47,7 @@ function positiveInteger(value: string | undefined, fallback: number, maximum: n
   if (value === undefined) return fallback;
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > maximum) {
-    throw new Error("A Home Assistant numeric configuration value is outside the allowed range");
+    throw new Error("A numeric configuration value is outside the allowed range");
   }
   return parsed;
 }
@@ -140,6 +156,17 @@ export function loadConfig(
     throw new Error("Home Assistant URL and access token must both be configured");
   }
 
+  let victoriaMetricsUrl: string | undefined;
+  if (environment.VM_URL?.trim()) {
+    const url = new URL(environment.VM_URL.trim());
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+      throw new Error("VM_URL must be an HTTP(S) base URL without credentials, query, or fragment");
+    }
+    victoriaMetricsUrl = url.toString().replace(/\/+$/, "");
+  }
+  const vmToken = environment.VM_BEARER_TOKEN?.trim() || undefined;
+  if (vmToken && !victoriaMetricsUrl) throw new Error("VM_BEARER_TOKEN requires VM_URL");
+
   return {
     host: environment.HOST ?? "0.0.0.0",
     port,
@@ -147,6 +174,20 @@ export function loadConfig(
     databasePath,
     webDirectory,
     mode: resolvedData.mode,
+    victoriaMetrics: {
+      url: victoriaMetricsUrl,
+      bearerToken: vmToken,
+      timeoutMs: positiveInteger(environment.VM_TIMEOUT_MS, 10_000, 120_000),
+      maxConcurrent: positiveInteger(environment.VM_MAX_CONCURRENT, 4, 64),
+      maxRangeMs: positiveInteger(environment.VM_MAX_RANGE_MS, 31 * 86400_000, 366 * 86400_000),
+      minStepSeconds: positiveInteger(environment.VM_MIN_STEP_SECONDS, 1, 86400),
+      maxSamples: positiveInteger(environment.VM_MAX_SAMPLES, 10000, 100000),
+      maxSeries: positiveInteger(environment.VM_MAX_SERIES, 1000, 10000),
+      maxResponseBytes: positiveInteger(environment.VM_MAX_RESPONSE_BYTES, 1024 * 1024, 10 * 1024 * 1024),
+      cacheTtlMs: positiveInteger(environment.VM_CACHE_TTL_MS, 60_000, 31 * 86400_000),
+      instantCacheTtlMs: positiveInteger(environment.VM_INSTANT_CACHE_TTL_MS, 60_000, 31 * 86400_000),
+      cacheMaxBytes: positiveInteger(environment.VM_CACHE_MAX_BYTES, 32 * 1024 * 1024, 1024 * 1024 * 1024),
+    },
     homeAssistant: {
       url: homeAssistantUrl,
       token: homeAssistantToken,

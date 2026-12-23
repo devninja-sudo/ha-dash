@@ -18,9 +18,13 @@ export interface HomeAssistantDataSource {
 
 export interface MetricPoint {
   timestampMs: number;
-  value: number;
+  value: string;
 }
 
+export interface MetricSeries {
+  labels: Record<string, string>;
+  points: MetricPoint[];
+}
 export interface MetricQuery {
   expression: string;
   startMs: number;
@@ -29,5 +33,5 @@ export interface MetricQuery {
 }
 
 export interface MetricsDataSource {
-  queryRange(query: MetricQuery): Promise<MetricPoint[]>;
+  queryRange(query: MetricQuery, signal?: AbortSignal): Promise<MetricSeries[]>;
 }

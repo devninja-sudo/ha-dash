@@ -20,9 +20,10 @@ test("initializes the persistent dashboard and metric cache schema", () => {
       "app_settings",
       "dashboards",
       "metric_cache",
+      "metric_query_cache",
       "schema_migrations",
     ]);
-    assert.equal(database.pragma("user_version", { simple: true }), 2);
+    assert.equal(database.pragma("user_version", { simple: true }), 3);
     assert.equal(database.pragma("journal_mode", { simple: true }), "wal");
 
     const dashboardColumns = database
@@ -37,6 +38,7 @@ test("initializes the persistent dashboard and metric cache schema", () => {
     assert.deepEqual(migrations, [
       { version: 1, name: "001_initial.sql" },
       { version: 2, name: "002_dashboard_layout_schema.sql" },
+      { version: 3, name: "003_metric_query_cache.sql" },
     ]);
   } finally {
     database.close();
@@ -86,7 +88,7 @@ test("upgrades an existing database without losing dashboard data", () => {
       layout_json: "[{\"id\":\"keep\"}]",
       layout_schema_version: 1,
     });
-    assert.equal(database.pragma("user_version", { simple: true }), 2);
+    assert.equal(database.pragma("user_version", { simple: true }), 3);
   } finally {
     database.close();
     rmSync(directory, { recursive: true, force: true });

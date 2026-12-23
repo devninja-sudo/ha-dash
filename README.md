@@ -1,6 +1,6 @@
 # ha-dash
 
-Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als geplanter primärer Datenquelle. Das Repository enthält das erste Projektgerüst: ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Es gibt noch keine Home-Assistant- oder VictoriaMetrics-Verbindung, Widgets oder Dashboard-Bearbeitung.
+Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Ein Touch-Dashboard mit Energiefluss-, Verlaufs- und Entitätsansicht ist vorhanden; ein Dashboard-Editor und Schaltbefehle fehlen.
 
 ## Architekturentscheidungen
 
@@ -8,7 +8,7 @@ Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als
 - **Vite, React und TypeScript:** schnelle Entwicklung und schlanker Produktions-Build. Vite 8 unterstützt Node.js 20.19+ bzw. 22.12+; für den Pi ist Node.js 22 LTS vorgesehen.
 - **Node.js-HTTP-Server und `ws`:** vermeidet ein zusätzliches Web-Framework für die wenigen Grundlagen-Endpunkte. Das Frontend nutzt die eingebaute Browser-WebSocket-API.
 - **SQLite über `better-sqlite3`:** synchroner Zugriff passt zu den kleinen lokalen Transaktionen und hält den Datenbank-Layer einfach. Das native Modul muss auf ARM ggf. auf dem Pi kompiliert werden; dafür sind Compiler-Werkzeuge erforderlich.
-- **ECharts und React Grid Layout:** als spätere Darstellungs- und Layout-Bibliotheken vorgesehen. Sie werden noch nicht installiert oder gebündelt, bis Diagramme bzw. der Editor umgesetzt werden: ECharts ist ein großes Paket (derzeit rund 60 MB entpackt) und unnötige Laufzeit-/Build-Abhängigkeiten sollen vermieden werden. Vor Aufnahme erneut Versions-, Peer- und ARM-Kompatibilität prüfen.
+- **ECharts und Raster:** ECharts 6.1.0 liefert Linien- und Balkendiagramme, modular und erst bei vorhandenen Messdaten geladen. Die reine JavaScript-Bibliothek hat keine React-Peer-Abhängigkeit; das Paket ist rund 60 MB groß. Das Raster verwendet CSS Grid; React Grid Layout wird ohne Editor nicht benötigt. Pi-CPU-/RAM- und Touch-Tests auf echter Hardware stehen aus.
 - **Persistente Daten getrennt vom Programm:** `DATA_DIR` zeigt auf den Datenordner; lokale `data/`-Dateien sind ignoriert. Für einen Systembetrieb ist `/var/lib/ha-dash` vorgesehen. Ein Softwareupdate darf diesen Ordner nicht ersetzen.
 
 Die genauen Architekturgrenzen und noch nicht implementierten Funktionen sind in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) beschrieben.
@@ -68,6 +68,33 @@ Das Frontend-Build liegt unter `apps/web/dist` und wird vom Node-Backend auf dem
 Ohne `DATA_DIR` verwendet der Server in der Entwicklung immer `<Repository-Root>/data`, unabhängig vom Startarbeitsverzeichnis. Im Produktionsmodus ist der Standard `/var/lib/ha-dash`. Die Startausgabe meldet den aufgelösten absoluten SQLite-Pfad.
 
 Es sind keine Zugangsdaten enthalten. Der HA-Read-only-Client kann per Environment oder geschützter Token-Datei konfiguriert werden. Einzelheiten stehen in [Home Assistant](docs/HOME_ASSISTANT.md). Tokens dürfen niemals in Frontend-Bundles, Git oder Logs gelangen.
+
+## Dashboard einrichten
+
+Über **Konfiguration** lassen sich Home-Assistant-Entitäts-IDs für
+Solar, Netz, Haus, Batteriespeicher und Ladezustand zuordnen. Leistungssensoren
+benötigen die Einheit `W`, `kW` oder `MW`. Für das Netz bedeutet ein positiver
+Wert Bezug, ein negativer Einspeisung; das Vorzeichen der Batterieleistung
+ist im Dialog wählbar. Animationen laufen nur bei bekannter Datenrichtung.
+
+Für jedes Diagramm können Titel, PromQL-Abfrage, Achseneinheit und Linien- oder
+Balkendarstellung hinterlegt werden.
+Die Zeiträume und die Aktualisierung werden explizit ausgewählt; es gibt keine
+automatischen Abfrageintervalle im Browser. Beliebige HA-Entitäts-IDs werden
+komma- oder zeilengetrennt angegeben und ausschließlich lesend angezeigt.
+Bis zu zwölf Energiefluss-, Diagramm- und Entitätswidgets lassen sich hinzufügen,
+entfernen, sortieren und jeweils in drei Rastergrößen darstellen. Das Raster ist
+auf 1920 × 1080 ausgelegt; umfangreiche Konfigurationen benötigen Bildlauf.
+
+Die Zuordnung liegt ausschließlich im lokalen Speicher des jeweiligen Browsers,
+nicht in Git oder der Serverdatenbank. Sie wird beim Löschen des Browserprofils
+entfernt und nicht zwischen Geräten synchronisiert. Bestehende V1-Zuordnungen
+werden beim Lesen in das V2-Widgetmodell übernommen; V2 wird erst beim Speichern
+geschrieben und V1 bleibt erhalten. Keine Zugangsdaten oder
+vertraulichen Werte in die PromQL-Konfiguration eintragen. Ohne konfigurierte
+Sensoren beziehungsweise erreichbare Datenquellen zeigt das Dashboard
+entsprechende Hinweise statt Beispielwerten. Ein visueller Layout-Editor,
+weitere Dashboard-Seiten und HA-Schaltbefehle sind noch nicht implementiert.
 
 ## Verzeichnisstruktur
 

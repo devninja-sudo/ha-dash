@@ -1,150 +1,81 @@
 import { useEffect, useState } from "react";
-import {
-  PROTOCOL_VERSION,
-  serverMessageSchema,
-  type ServerMessage,
-} from "../../../shared/protocol.js";
+import { ChartWidget } from "./ChartWidget.js";
+import { EntityWidget } from "./EntityWidget.js";
+import { EnergyWidget } from "./EnergyWidget.js";
+import { CONFIG_KEY, readConfig, type DashboardConfig } from "./dashboard-config.js";
+import { Icon } from "./icons.js";
+import { SettingsDialog } from "./SettingsDialog.js";
+import { useDashboard } from "./use-dashboard.js";
 
-type ConnectionState = "connecting" | "connected" | "disconnected";
-type HomeAssistantStatus =
-  | "disabled"
-  | "connecting"
-  | "authenticating"
-  | "snapshotting"
-  | "connected"
-  | "connection_error"
-  | "auth_error"
-  | "timeout"
-  | "disconnected";
+function Clock() {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return <div className="clock"><strong>{new Intl.DateTimeFormat("de-DE", { hour: "2-digit", minute: "2-digit" }).format(now)}</strong>
+    <span>{new Intl.DateTimeFormat("de-DE", { weekday: "long", day: "numeric", month: "long" }).format(now)}</span></div>;
+}
 
 export function App() {
-  const [connection, setConnection] = useState<ConnectionState>("connecting");
-  const [homeAssistantStatus, setHomeAssistantStatus] = useState<HomeAssistantStatus>("disabled");
-  const [homeAssistantEntityCount, setHomeAssistantEntityCount] = useState(0);
-
-  useEffect(() => {
-    let active = true;
-    let retryDelay = 500;
-    let retryTimer: number | undefined;
-    let socket: WebSocket | undefined;
-    let lastSequence = -1;
-
-    const connect = () => {
-      if (!active) return;
-      const scheme = window.location.protocol === "https:" ? "wss:" : "ws:";
-      socket = new WebSocket(`${scheme}//${window.location.host}/ws`);
-
-      socket.addEventListener("open", () => {
-        if (active) setConnection("connected");
-        retryDelay = 500;
-      });
-      socket.addEventListener("message", (event: MessageEvent<string>) => {
-        let rawMessage: unknown;
-        try {
-          rawMessage = JSON.parse(event.data);
-        } catch (error) {
-          console.error("Backend sent an invalid websocket message", error);
-          socket?.close();
-          return;
-        }
-        const parsed = serverMessageSchema.safeParse(rawMessage);
-        if (!parsed.success) {
-          console.error("Backend sent an invalid websocket message", parsed.error);
-          socket?.close();
-          return;
-        }
-
-        const message: ServerMessage = parsed.data;
-        if (message.protocolVersion !== PROTOCOL_VERSION) {
-          console.error("Unsupported backend websocket protocol version");
-          socket?.close();
-          return;
-        }
-
-        if (message.type === "ha.status") setHomeAssistantStatus(message.status);
-        if (message.type === "ha.snapshot") {
-          setHomeAssistantEntityCount(Object.keys(message.states).length);
-        }
-        if (message.type === "ha.state_changed") {
-          setHomeAssistantEntityCount((count) => {
-            if (message.newState && !message.oldState) return count + 1;
-            if (!message.newState && message.oldState) return Math.max(0, count - 1);
-            return count;
-          });
-        }
-
-        if ("sequence" in message && message.sequence !== undefined) {
-          if (lastSequence >= 0 && message.sequence > lastSequence + 1) {
-            const requestId = `resync-${Date.now()}`;
-            socket?.send(JSON.stringify({
-              type: "system.snapshot.request",
-              protocolVersion: PROTOCOL_VERSION,
-              requestId,
-              sinceSequence: lastSequence,
-            }));
-          }
-          lastSequence = Math.max(lastSequence, message.sequence);
-        }
-
-        if (message.type === "system.hello") lastSequence = message.sequence;
-      });
-      socket.addEventListener("close", scheduleReconnect);
-      socket.addEventListener("error", () => socket?.close());
-    };
-
-    const scheduleReconnect = () => {
-      if (!active) return;
-      setConnection("disconnected");
-      retryTimer = window.setTimeout(connect, retryDelay);
-      retryDelay = Math.min(retryDelay * 2, 15_000);
-    };
-
-    connect();
-    return () => {
-      active = false;
-      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
-      socket?.close();
-    };
-  }, []);
-
-  return (
-    <main className="app-shell">
+  const dashboard = useDashboard();
+  const [saved, setSaved] = useState(() => readConfig({ getItem: (key) => window.localStorage.getItem(key) }));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const config = saved.config;
+  const haConnected = dashboard.connection === "connected" && dashboard.haStatus === "connected";
+  const entities = haConnected ? dashboard.entities : {};
+  const save = (value: DashboardConfig): string | undefined => {
+    try {
+      window.localStorage.setItem(CONFIG_KEY, JSON.stringify(value));
+      setSaved({ config: value });
+      return undefined;
+    } catch {
+      return "Die Zuordnung konnte nicht im Browser gespeichert werden.";
+    }
+  };
+  const firstEnergy = config.widgets.find((widget) => widget.type === "energy");
+  const firstChart = config.widgets.find((widget) => widget.type === "chart");
+  const firstEntities = config.widgets.find((widget) => widget.type === "entities");
+  const needsHa = config.widgets.some((widget) => widget.type === "energy"
+    ? Boolean(widget.solar || widget.grid || widget.home || widget.battery || widget.batteryLevel)
+    : widget.type === "entities" && widget.ids.length > 0);
+  const haError = dashboard.haStatus === "auth_error" ? "Home Assistant: Authentifizierung fehlgeschlagen"
+    : dashboard.haStatus === "timeout" ? "Home Assistant: Zeitüberschreitung"
+      : dashboard.haStatus === "disabled" ? "Home Assistant nicht konfiguriert"
+        : dashboard.haStatus === "connection_error" || dashboard.haStatus === "disconnected" ? "Home Assistant nicht erreichbar" : "";
+  return <div className="app-shell" id="top">
+    <aside className="sidebar">
+      <a className="brand" href="#top" aria-label="ha-dash Startseite"><span className="brand-mark"><Icon name="home" /></span>
+        <span>ha<span className="brand-accent">.</span>dash</span></a>
+      <nav className="navigation" aria-label="Hauptnavigation">
+        <a className="nav-link nav-link--active" href="#top" aria-current="page"><Icon name="home" /><span>Übersicht</span></a>
+        {firstEnergy && <a className="nav-link" href="#energy"><Icon name="sun" /><span>Energie</span></a>}
+        {firstChart && <a className="nav-link" href="#history"><Icon name="chart" /><span>Verlauf</span></a>}
+        {firstEntities && <a className="nav-link" href="#devices"><Icon name="devices" /><span>Entitäten</span></a>}
+      </nav>
+      <div className="sidebar-bottom">
+        <button className="nav-link" onClick={() => setSettingsOpen(true)}><Icon name="settings" /><span>Konfiguration</span></button>
+      </div>
+    </aside>
+    <main className="main-content">
       <header className="top-bar">
-        <div className="brand">ha-dash</div>
-        <nav aria-label="Dashboards">
-          <button className="dashboard-tab" type="button" aria-current="page">
-            Übersicht
-          </button>
-        </nav>
-        <div className={`connection connection--${connection}`} role="status">
-          <span className="connection__dot" />
-          Backend {connection === "connected" ? "verbunden" : connection === "connecting" ? "verbindet" : "getrennt"}
-        </div>
-        {homeAssistantStatus !== "disabled" && (
-          <div className="connection" role="status">
-            HA {homeAssistantStatus === "connected"
-              ? `${homeAssistantEntityCount} Zustände`
-              : homeAssistantStatus === "auth_error"
-                ? "Token ungültig"
-                : homeAssistantStatus === "timeout"
-                  ? "Verbindungszeitüberschreitung"
-                  : "verbindet"}
-          </div>
-        )}
+        <h1>Übersicht</h1>
+        <Clock />
       </header>
-      <section className="dashboard" aria-labelledby="dashboard-title">
-        <p className="eyebrow">Lokales Smart-Home-Dashboard</p>
-        <h1 id="dashboard-title">Dein Zuhause auf einen Blick</h1>
-        <p className="intro">
-          Das Projektgerüst ist bereit. Home-Assistant-Datenquellen und konfigurierbare Widgets folgen in
-          späteren Entwicklungsschritten.
-        </p>
-        <div className="empty-panel">
-          <span className="empty-panel__icon" aria-hidden="true">⌂</span>
-          <p>Dieses Dashboard ist noch leer.</p>
-          <span>Widgets und Bearbeitungsmodus sind für einen späteren Schritt vorgesehen.</span>
+      <div className="content">
+        {saved.error && <div className="notice" role="alert">{saved.error}</div>}
+        {dashboard.connection === "disconnected" && <div className="notice" role="alert">Backend nicht erreichbar</div>}
+        {dashboard.connection === "connected" && needsHa && haError && <div className="notice" role="alert">{haError}</div>}
+        <div className="dashboard-grid">
+          {config.widgets.map((widget) => {
+            const onConfigure = () => setSettingsOpen(true);
+            if (widget.type === "energy") return <EnergyWidget key={widget.id} config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEnergy?.id === widget.id ? "energy" : undefined} />;
+            if (widget.type === "chart") return <ChartWidget key={widget.id} config={widget} connection={dashboard.connection} metricsStatus={dashboard.metricsStatus} requestRange={dashboard.requestRange} onConfigure={onConfigure} anchor={firstChart?.id === widget.id ? "history" : undefined} />;
+            return <EntityWidget key={widget.id} config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />;
+          })}
         </div>
-      </section>
+      </div>
     </main>
-  );
+    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={save} />}
+  </div>;
 }

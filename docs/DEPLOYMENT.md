@@ -185,4 +185,4 @@ Niemals den gesamten Datenpfad im Updateprozess entfernen oder ersetzen. Konfigu
 - Ein vollständiger Frontend-Produktionsserver und WebSocket-Serving im Backend sind implementiert; Authentifizierung/TLS sind es nicht.
 - Update baut native Abhängigkeiten auf dem Zielgerät, was auf dem Pi 3 Ressourcen verbraucht. Node- und Paketversionen sind gepinnt; ein späterer Node-Major-Upgrade benötigt einen erneuten Installations-/Native-Build-Test.
 - Das Installationsskript setzt Raspberry Pi OS Desktop, `raspi-config`, `chromium`, systemd und eine vorhandene grafische Benutzeranmeldung voraus.
-- HA-, VictoriaMetrics-, Dashboard-Editor- und Widget-Funktionen sind nicht Teil dieses Deploymentumfangs.
+- Home Assistant, VictoriaMetrics und die Read-only-Widgets sind Bestandteil der Anwendung. Ein Dashboard-Editor und Schaltbefehle fehlen weiterhin.

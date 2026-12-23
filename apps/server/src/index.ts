@@ -3,23 +3,27 @@ import { openDatabase } from "./database.js";
 import { createApplication, listen } from "./server.js";
 import { HomeAssistantWebSocketClient } from "./home-assistant/client.js";
 import { HomeAssistantStateStore } from "./home-assistant/state-store.js";
+import { VictoriaMetricsClient } from "./metrics.js";
 
 const config = loadConfig();
 const database = openDatabase(config.dataDirectory);
 const homeAssistantStore = new HomeAssistantStateStore();
 const homeAssistantClient = new HomeAssistantWebSocketClient(config.homeAssistant, homeAssistantStore);
+const metricsClient = new VictoriaMetricsClient(config.victoriaMetrics, database);
 const application = createApplication(database, config.webDirectory, {
   homeAssistantClient,
   homeAssistantStore,
+  metricsClient,
 });
 homeAssistantClient.start();
+metricsClient.start();
 
 try {
   await listen(application.httpServer, config);
   console.info(`ha-dash server listening on http://${config.host}:${config.port}`);
   console.info(`Absolute database path: ${config.databasePath}`);
 } catch (error) {
-  database.close();
+  await application.close();
   console.error("Failed to start ha-dash server", error);
   process.exitCode = 1;
 }

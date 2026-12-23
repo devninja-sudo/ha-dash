@@ -41,7 +41,17 @@ Zugangsdaten sollen nicht unverschlüsselt als generische Einstellung gespeicher
 | `value` | `REAL NOT NULL` | numerischer Messwert |
 | `expires_at_ms` | `INTEGER NOT NULL` | Ablaufzeit zur Retention-Bereinigung |
 
-Primärschlüssel: `(series_key, resolution_seconds, timestamp_ms)`. Ein Index auf `expires_at_ms` unterstützt spätere Löschläufe. Cache-Schreib-/Lesezugriffe, Upsert-Logik, Abfrageintervalle und Retention-Jobs sind noch nicht implementiert und müssen konfigurierbar ausgeführt werden.
+Primärschlüssel: `(series_key, resolution_seconds, timestamp_ms)`. Diese ursprüngliche Tabelle bleibt unverändert und wird von der VictoriaMetrics-Integration nicht verwendet.
+
+## Schema Version 3: `metric_query_cache`
+
+Migration 003 ergänzt einen persistenten Abfragecache mit Quellhash, Operation,
+Query, Zeitraum, Auflösung, vollständiger JSON-Antwort einschließlich Labels,
+Größe und Ablaufzeit. Der eindeutige Schlüssel berücksichtigt alle diese
+Abfrageparameter. Ein Coverage-Index erlaubt das Nachladen fehlender Zeitbereiche.
+TTL-Bereinigung und größenbasierte Verdrängung entfernen nur Cache-Daten.
+Das logische Budget begrenzt nicht die physische SQLite-Dateigröße. Konfiguration
+und Details stehen in [VictoriaMetrics](VICTORIAMETRICS.md).
 
 ## Datenschutz und Backups
 

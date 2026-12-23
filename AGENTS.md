@@ -69,4 +69,9 @@ Vor Übergabe alle vier Befehle ausführen, sofern die Änderung nicht ausschlie
 - Der HA-Client bleibt ein eigenständiges Backendmodul mit Verbindungszustand, Reconnect und geordnetem Shutdown. Keine React-Komponente darf direkt mit HA kommunizieren.
 - Zustände werden zentral im In-Memory-Store gehalten. Ein neuer Snapshot ersetzt alle alten Zustände; inkrementelle Events ändern nur ihre Entität.
 - `unknown` und `unavailable` bleiben gültige Entitätszustände. `new_state: null` bedeutet Entfernung der Entität.
-- Der Read-only-Auftrag erlaubt keine `call_service`-/Schaltbefehle und keine VictoriaMetrics-Abfragen.
+- Der Home-Assistant-Read-only-Auftrag erlaubt keine `call_service`-/Schaltbefehle.
+- Serverseitige, ausschließlich lesende HTTP-Abfragen an VictoriaMetrics sind ausdrücklich erlaubt. Dazu gehören Instant- und Range-Queries über die Prometheus-kompatible API.
+- VictoriaMetrics-Schreibzugriffe, administrative API-Aufrufe und Änderungen an VictoriaMetrics-Konfiguration oder -Daten sind verboten.
+- VictoriaMetrics-Zugangsdaten und URLs bleiben serverseitig. Das Frontend kommuniziert ausschließlich mit dem ha-dash-Backend.
+- VictoriaMetrics-Abfragen müssen validiert, zeitlich begrenzt und mit Timeouts sowie Größenlimits versehen werden.
+- Die erlaubten VictoriaMetrics-Abfragen müssen dem dokumentierten Integrationsvertrag in `VICTORIAMETRICS.md` entsprechen.

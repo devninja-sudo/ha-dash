@@ -48,6 +48,12 @@ Ein neuer Dashboard-Client erhält sofort einen HA-Status und einen aktuellen Sn
 
 Das Dashboard-Protokoll bleibt auf Version 1. Neue Typen werden über dieselben Zod-Schemas validiert.
 
+Das Touch-Frontend zeigt ausgewählte Entitäten und Energie-Leistungssensoren
+aus diesem Snapshot und den State-Change-Ereignissen. Die Zuordnung erfolgt
+browserlokal über **Dashboard einrichten**. Bei unterbrochener HA-Verbindung
+werden alte Messwerte nicht als aktuell angezeigt. Es werden weiterhin keine
+HA-Dienste oder Schaltbefehle aufgerufen.
+
 ## Serverkonfiguration
 
 | Variable | Standard | Bedeutung |

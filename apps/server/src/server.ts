@@ -12,6 +12,7 @@ import {
 } from "../../../shared/protocol.js";
 import type { HomeAssistantWebSocketClient, HomeAssistantStatus } from "./home-assistant/client.js";
 import type { HomeAssistantStateStore, StateStoreEvent } from "./home-assistant/state-store.js";
+import { MetricsError, type VictoriaMetricsClient } from "./metrics.js";
 
 export interface RunningServer {
   httpServer: Server;
@@ -21,6 +22,7 @@ export interface RunningServer {
 export interface ApplicationOptions {
   homeAssistantClient?: HomeAssistantWebSocketClient;
   homeAssistantStore?: HomeAssistantStateStore;
+  metricsClient?: VictoriaMetricsClient;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -101,25 +103,28 @@ export function createApplication(
     noServer: true,
     maxPayload: MAX_MESSAGE_BYTES,
   });
-  let nextSequence = 1;
+  const sequences = new WeakMap<WebSocket, number>();
   let closed = false;
   let unsubscribeHomeAssistantStatus: (() => void) | undefined;
   let unsubscribeHomeAssistantStore: (() => void) | undefined;
+  let unsubscribeMetricsStatus: (() => void) | undefined;
+  const pendingMetrics = new Set<Promise<void>>();
 
   const sendServerMessage = (
     webSocket: WebSocket,
     message: ServerMessage,
   ): void => {
     if (webSocket.readyState === WebSocket.OPEN) {
-      webSocket.send(JSON.stringify(message));
+      const sequence = sequences.get(webSocket) ?? 0;
+      sequences.set(webSocket, sequence + 1);
+      webSocket.send(JSON.stringify({ ...message, sequence }));
     }
   };
 
   const broadcastServerMessage = (message: (sequence: number) => ServerMessage): void => {
     if (closed) return;
-    const sequence = nextSequence++;
     for (const client of webSocketServer.clients) {
-      sendServerMessage(client, message(sequence));
+      sendServerMessage(client, message(0));
     }
   };
 
@@ -134,7 +139,7 @@ export function createApplication(
         requestId: requestId ?? "initial",
         snapshotId: "initial",
         cursor: "0",
-        sequence: nextSequence++,
+        sequence: 0,
         data: {},
       });
       return;
@@ -146,7 +151,7 @@ export function createApplication(
       ...(requestId ? { requestId } : {}),
       snapshotId: snapshot.snapshotId,
       cursor: snapshot.cursor,
-      sequence: nextSequence++,
+      sequence: 0,
       states: snapshot.states,
     });
   };
@@ -188,6 +193,14 @@ export function createApplication(
     });
   }
 
+  if (options.metricsClient) {
+    unsubscribeMetricsStatus = options.metricsClient.subscribeStatus((status) => {
+      broadcastServerMessage((sequence) => ({
+        type: "metrics.status", protocolVersion: PROTOCOL_VERSION, status, sequence,
+      }));
+    });
+  }
+
   httpServer.on("upgrade", (request, socket, head) => {
     if (request.url !== "/ws") {
       socket.destroy();
@@ -200,6 +213,10 @@ export function createApplication(
   });
 
   webSocketServer.on("connection", (webSocket) => {
+    const activeMetrics = new Map<string, AbortController>();
+    webSocket.on("close", () => {
+      for (const controller of activeMetrics.values()) controller.abort();
+    });
     const hello: ServerMessage = {
       type: "system.hello",
       protocolVersion: PROTOCOL_VERSION,
@@ -212,11 +229,17 @@ export function createApplication(
         type: "ha.status",
         protocolVersion: PROTOCOL_VERSION,
         status: status.status,
-        sequence: nextSequence++,
+        sequence: 0,
         ...(status.detail ? { detail: status.detail } : {}),
       });
     }
     sendHomeAssistantSnapshot(webSocket);
+    if (options.metricsClient) {
+      sendServerMessage(webSocket, {
+        type: "metrics.status", protocolVersion: PROTOCOL_VERSION,
+        status: options.metricsClient.getStatus(), sequence: 0,
+      });
+    }
 
     webSocket.on("message", (payload) => {
       if (Buffer.byteLength(payload.toString()) > MAX_MESSAGE_BYTES) {
@@ -226,7 +249,7 @@ export function createApplication(
           code: "PAYLOAD_TOO_LARGE",
           message: "Message exceeds the maximum payload size",
           retryable: false,
-          sequence: nextSequence++,
+          sequence: 0,
         });
         webSocket.close(1009, "Message too large");
         return;
@@ -242,7 +265,7 @@ export function createApplication(
           code: "INVALID_MESSAGE",
           message: "Invalid JSON",
           retryable: false,
-          sequence: nextSequence++,
+          sequence: 0,
         });
         return;
       }
@@ -266,7 +289,7 @@ export function createApplication(
           code: "UNKNOWN_PROTOCOL_VERSION",
           message: `Unsupported protocol version`,
           retryable: false,
-          sequence: nextSequence++,
+          sequence: 0,
         });
         return;
       }
@@ -277,7 +300,7 @@ export function createApplication(
           rawObject &&
           "type" in rawObject &&
           typeof rawObject.type === "string" &&
-          !["system.ping", "system.snapshot.request"].includes(rawObject.type);
+          !["system.ping", "system.snapshot.request", "metrics.request", "metrics.cancel"].includes(rawObject.type);
 
         sendServerMessage(webSocket, {
           type: "system.error",
@@ -286,7 +309,7 @@ export function createApplication(
           code: unknownType ? "UNKNOWN_MESSAGE_TYPE" : "INVALID_MESSAGE",
           message: unknownType ? "Unknown message type" : "Invalid message",
           retryable: false,
-          sequence: nextSequence++,
+          sequence: 0,
         });
         return;
       }
@@ -296,8 +319,72 @@ export function createApplication(
           type: "system.pong",
           protocolVersion: PROTOCOL_VERSION,
           requestId: parsed.data.requestId,
-          sequence: nextSequence++,
+          sequence: 0,
         });
+        return;
+      }
+
+      if (parsed.data.type === "metrics.cancel") {
+        if (parsed.data.requestId === parsed.data.targetRequestId || activeMetrics.has(parsed.data.requestId)) {
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId: parsed.data.requestId,
+            code: "INVALID_MESSAGE", message: "Request ID already in use", retryable: false, sequence: 0,
+          });
+          return;
+        }
+        const controller = activeMetrics.get(parsed.data.targetRequestId);
+        if (!controller) {
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId: parsed.data.requestId,
+            code: "INVALID_MESSAGE", message: "Metrics request not found", retryable: false, sequence: 0,
+          });
+          return;
+        }
+        controller.abort();
+        sendServerMessage(webSocket, {
+          type: "metrics.result", protocolVersion: PROTOCOL_VERSION, requestId: parsed.data.requestId,
+          sequence: 0, result: { kind: "cancelled" },
+        });
+        return;
+      }
+
+      if (parsed.data.type === "metrics.request") {
+        const { requestId, query } = parsed.data;
+        if (activeMetrics.has(requestId)) {
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: "INVALID_MESSAGE", message: "Request ID already in use", retryable: false, sequence: 0,
+          });
+          return;
+        }
+        if (!options.metricsClient) {
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: "VM_DISABLED", message: "Metrics integration is disabled", retryable: false, sequence: 0,
+          });
+          return;
+        }
+        const controller = new AbortController();
+        activeMetrics.set(requestId, controller);
+        const task = options.metricsClient.execute(query, controller.signal).then((result) => {
+          sendServerMessage(webSocket, {
+            type: "metrics.result", protocolVersion: PROTOCOL_VERSION, requestId, sequence: 0, result,
+          });
+        }).catch((error: unknown) => {
+          if (error instanceof MetricsError) {
+            if (error.code !== "VM_CANCELLED") console.warn(`Metrics request failed: ${error.code}`);
+          } else {
+            console.error("Metrics request failed internally");
+          }
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: error instanceof MetricsError ? error.code : "INTERNAL_ERROR",
+            message: error instanceof MetricsError ? error.message : "Metrics request failed",
+            retryable: error instanceof MetricsError && error.retryable, sequence: 0,
+          });
+        }).finally(() => activeMetrics.delete(requestId));
+        pendingMetrics.add(task);
+        void task.finally(() => pendingMetrics.delete(task));
         return;
       }
 
@@ -312,7 +399,7 @@ export function createApplication(
           requestId: parsed.data.requestId,
           snapshotId: "initial",
           cursor: "0",
-          sequence: nextSequence++,
+          sequence: 0,
           data: {},
         });
       }
@@ -326,8 +413,11 @@ export function createApplication(
       closed = true;
       unsubscribeHomeAssistantStatus?.();
       unsubscribeHomeAssistantStore?.();
+      unsubscribeMetricsStatus?.();
       options.homeAssistantClient?.close();
+      options.metricsClient?.close();
       for (const client of webSocketServer.clients) client.terminate();
+      await Promise.allSettled(pendingMetrics);
       await new Promise<void>((resolve, reject) => {
         webSocketServer.close((error) => (error ? reject(error) : resolve()));
       });
@@ -343,7 +433,7 @@ export function createApplication(
   };
 }
 
-export function listen(server: Server, config: ServerConfig): Promise<void> {
+export function listen<T extends Pick<ServerConfig, "port" | "host">>(server: Server, config: T): Promise<void> {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(config.port, config.host, () => {
