@@ -15,7 +15,7 @@ Diese Regeln gelten für alle Änderungen an diesem Repository.
 - Datenquellen werden hinter typisierten Verträgen abstrahiert; Integrationscode darf nicht in React-Komponenten oder Datenbankrouten verankert werden.
 - SQLite ist die persistente lokale Datenbank. Schemaänderungen sind versioniert, rückwärts nachvollziehbar und dürfen vorhandene Benutzerdaten nicht löschen.
 - SQLite-Migrationen liegen als nummerierte SQL-Dateien in `apps/server/migrations/`. Jede Änderung läuft transaktional und wird in `schema_migrations` sowie `PRAGMA user_version` verfolgt.
-- Das gemeinsame WebSocket-Protokoll wird mit Zod-Schemas in `shared/protocol.ts` validiert. Typen werden aus den Schemas abgeleitet; neue Nachrichten benötigen Request-ID, Fehlercode oder Sequenzregel entsprechend ihrem Zweck.
+- Das gemeinsame WebSocket-Protokoll wird mit Zod-Schemas in `shared/protocol.ts` validiert. Dashboardkonfigurationen verwenden das gemeinsame Schema in `shared/dashboard.ts`; Typen werden aus Schemas abgeleitet. Neue Nachrichten benötigen Request-ID, Fehlercode oder Sequenzregel entsprechend ihrem Zweck.
 - Bevor neue Pakete hinzugefügt werden: Wartungszustand, aktuelle Version, Node-/React-Kompatibilität, Peer-Abhängigkeiten und Raspberry-Pi-/ARM-Auswirkungen prüfen. Kleine und gezielte Abhängigkeiten bevorzugen.
 - ECharts ist die vorgesehene Diagrammbibliothek, React Grid Layout die vorgesehene Raster-Basis. Beide erst mit den zugehörigen Funktionen aufnehmen; die große ECharts-Paketgröße und Touch-Verhalten vorher prüfen.
 - Keine Zugangsdaten, SQLite-Dateien, Cache-Dateien oder Laufzeitkonfigurationen in das Git-Repository aufnehmen.
@@ -34,6 +34,7 @@ Diese Regeln gelten für alle Änderungen an diesem Repository.
 - TypeScript ist strikt konfiguriert. Bevorzuge genaue Typen, `unknown` plus Guards und schmale Schnittstellen gegenüber `any` oder Typumgehungen.
 - Komponenten und Module klein sowie zuständigkeitsbezogen halten. Keine vorsorglichen Abstraktionsschichten ohne konkreten Bedarf.
 - Touch ist ein primäres Eingabemittel: ausreichend große Ziele, sichtbare Zustände und keine Hover-only-Interaktionen. Dashboard-Layout zielt auf 1920 × 1080, muss aber auch kleinere Browserfenster berücksichtigen.
+- Dashboardkonfigurationen müssen serverseitig in SQLite gespeichert werden; Browser-Speicher ist nur für die Übernahme älterer Installationen zulässig.
 - Neue Logik muss testbar sein. Tests verwenden temporäre Datenverzeichnisse und dürfen keine Benutzerdaten verändern.
 - Dokumentation bei Architektur-, Schema-, Konfigurations- oder Betriebsänderungen im selben Änderungssatz aktualisieren.
 

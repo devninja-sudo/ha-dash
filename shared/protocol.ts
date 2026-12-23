@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { dashboardConfigSchema } from "./dashboard.js";
 
 export const PROTOCOL_VERSION = 1 as const;
 export const MAX_MESSAGE_BYTES = 64 * 1024;
@@ -13,6 +14,7 @@ export const errorCodeSchema = z.enum([
   "UNKNOWN_PROTOCOL_VERSION",
   "PAYLOAD_TOO_LARGE",
   "INTERNAL_ERROR",
+  "DASHBOARD_CONFLICT",
   "HA_NOT_CONFIGURED",
   "HA_UNAVAILABLE",
   "VM_DISABLED",
@@ -58,6 +60,20 @@ export const snapshotRequestSchema = z.object({
   sinceSequence: sequenceSchema.optional(),
 }).strict();
 
+export const dashboardConfigRequestSchema = z.object({
+  type: z.literal("dashboard.config.request"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+}).strict();
+
+export const dashboardConfigSaveSchema = z.object({
+  type: z.literal("dashboard.config.save"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  config: dashboardConfigSchema,
+  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+}).strict();
+
 const metricExpressionSchema = z.string().min(1).max(8192).refine(
   (value) => value.trim().length > 0 && !/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(value),
 );
@@ -86,6 +102,8 @@ export const metricsCancelSchema = z.object({
 export const clientMessageSchema = z.discriminatedUnion("type", [
   clientPingSchema,
   snapshotRequestSchema,
+  dashboardConfigRequestSchema,
+  dashboardConfigSaveSchema,
   metricsRequestSchema,
   metricsCancelSchema,
 ]);
@@ -129,6 +147,26 @@ export const serverEventSchema = z.object({
   sequence: sequenceSchema,
   topic: z.string().min(1).max(128),
   payload: z.unknown(),
+}).strict();
+
+export const serverDashboardConfigSchema = z.object({
+  type: z.literal("dashboard.config"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  config: dashboardConfigSchema.nullable(),
+  revision: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+  updatedAt: z.string().nullable(),
+  sequence: sequenceSchema,
+}).strict();
+
+export const serverDashboardSavedSchema = z.object({
+  type: z.literal("dashboard.saved"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  config: dashboardConfigSchema,
+  revision: z.string().regex(/^[a-f0-9]{64}$/),
+  updatedAt: z.string(),
+  sequence: sequenceSchema,
 }).strict();
 
 export const serverHaStatusSchema = z.object({
@@ -187,6 +225,8 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   serverErrorSchema,
   serverSnapshotSchema,
   serverEventSchema,
+  serverDashboardConfigSchema,
+  serverDashboardSavedSchema,
   serverHaStatusSchema,
   serverHaSnapshotSchema,
   serverHaStateChangedSchema,

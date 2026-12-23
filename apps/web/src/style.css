@@ -46,11 +46,13 @@ h1, h2, p { margin-top: 0; }
 .clock strong { font-size: 1.75rem; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .clock span { color: var(--muted); font-size: 1rem; }
 .content { width: 100%; flex: 1; display: flex; flex-direction: column; padding: 24px 30px 28px; }
-.dashboard-grid { flex: 1; display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-auto-rows: minmax(200px, auto); gap: 18px; align-content: stretch; align-items: stretch; }
+.edit-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.dashboard-grid { flex: 1; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); grid-auto-rows: minmax(200px, auto); gap: 18px; align-content: stretch; align-items: stretch; }
+.dashboard-grid--editing { background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(100% / 24 - 1px), rgb(155 214 187 / 12%) calc(100% / 24 - 1px), rgb(155 214 187 / 12%) calc(100% / 24)); }
 .widget { min-width: 0; padding: 22px 24px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); scroll-margin-top: 20px; }
-.span-compact { grid-column: span 4; }
-.span-half { grid-column: span 6; }
-.span-wide { grid-column: span 12; }
+.span-compact { grid-column: span 6; }
+.span-half { grid-column: span 12; }
+.span-wide { grid-column: span 24; }
 .widget-heading { min-height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .widget-heading h2, .dialog-heading h2 { margin: 0; font-size: 1.25rem; font-weight: 650; letter-spacing: -.02em; }
 .heading-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
@@ -106,6 +108,10 @@ h1, h2, p { margin-top: 0; }
 .entity-copy { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .entity-copy span { overflow-wrap: anywhere; color: #b4c3bb; font-size: .9rem; }
 .entity-copy strong { overflow-wrap: anywhere; font-size: 1.25rem; font-weight: 600; }
+.info-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; margin: 18px 0 0; }
+.info-clock { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; min-height: 120px; text-align: center; }
+.info-clock time { font-size: clamp(2rem, 3vw, 3rem); font-variant-numeric: tabular-nums; }
+.info-clock span { color: var(--muted); }
 .notice, .form-error { padding: 14px 16px; border: 1px solid #8a604f; border-radius: 9px; color: #f0c4ae; background: #41302b; font-size: .95rem; }
 .notice { margin-bottom: 16px; }
 .settings-dialog { width: min(820px, calc(100% - 32px)); max-height: min(92vh, 980px); padding: 0; border: 1px solid #506159; border-radius: 14px; color: #e6eeeb; background: #1c2622; box-shadow: 0 24px 90px #0009; }
@@ -120,13 +126,15 @@ fieldset > label + label, fieldset > label + .form-grid { margin-top: 14px; }
 .form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 label { display: flex; flex-direction: column; gap: 7px; color: #c1d0c7; font-size: .9rem; font-weight: 600; }
 input, select, textarea { width: 100%; min-height: 48px; padding: 10px 12px; border: 1px solid #52675b; border-radius: 8px; color: #edf5f0; background: #141d19; font-weight: 400; }
+.checkbox-field { flex-direction: row; align-items: center; margin-top: 14px; }
+.checkbox-field input { width: 24px; min-height: 24px; height: 24px; }
 textarea { resize: vertical; }
 .size-field { margin-top: 14px; max-width: 360px; }
 .add-widget { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 .add-widget label { min-width: 220px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 @media (max-width: 1200px) {
-  .span-compact { grid-column: span 6; }
+  .span-compact { grid-column: span 12; }
   .node-grid { left: 15%; } .node-battery { left: 85%; }
 }
 @media (max-width: 900px) {
@@ -134,7 +142,9 @@ textarea { resize: vertical; }
   .brand { padding: 0; } .brand > span:last-child { display: none; }
   .nav-link span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .nav-link { justify-content: center; width: 50px; padding: 0; }
-  .span-half, .span-compact { grid-column: span 12; }
+  .dashboard-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .dashboard-grid--editing { background-image: none; }
+  .span-half, .span-compact, .span-wide { grid-column: 1 / -1; }
   .content { padding: 20px; }
 }
 @media (max-width: 560px) {

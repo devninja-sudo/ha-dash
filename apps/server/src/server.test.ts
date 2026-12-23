@@ -10,6 +10,8 @@ import {
   serverPongSchema,
   serverSnapshotSchema,
   serverHelloSchema,
+  serverDashboardConfigSchema,
+  serverDashboardSavedSchema,
   PROTOCOL_VERSION,
 } from "../../../shared/protocol.js";
 import { openDatabase } from "./database.js";
@@ -136,6 +138,97 @@ test("maps valid ping requests and snapshot requests to responses", async () => 
       }));
     }), "snapshot");
     assert.equal(serverSnapshotSchema.parse(snapshot).requestId, "snapshot-test");
+  } finally {
+    socket?.terminate();
+    await application.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("persists validated dashboard configuration in SQLite over the websocket protocol", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "ha-dash-dashboard-config-"));
+  const database = openDatabase(directory);
+  const application = createApplication(database, join(directory, "web"));
+  let socket: WebSocket | undefined;
+
+  try {
+    await listen(application.httpServer, testServerConfig(directory));
+    const address = application.httpServer.address();
+    assert.ok(address && typeof address !== "string");
+    socket = new WebSocket(`ws://127.0.0.1:${address.port}/ws`);
+    await withTimeout(new Promise<void>((resolve, reject) => {
+      socket?.once("open", resolve);
+      socket?.once("error", reject);
+    }), "socket open");
+
+    const waitFor = (type: string) => withTimeout(new Promise<Record<string, unknown>>((resolve, reject) => {
+      const onMessage = (payload: WebSocket.RawData) => {
+        const message = JSON.parse(payload.toString()) as Record<string, unknown>;
+        if (message.type !== type) return;
+        socket?.off("message", onMessage);
+        resolve(message);
+      };
+      socket?.on("message", onMessage);
+      socket?.once("error", reject);
+    }), type);
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.request",
+      protocolVersion: PROTOCOL_VERSION,
+      requestId: "dashboard-load-empty",
+    }));
+    const empty = serverDashboardConfigSchema.parse(await waitFor("dashboard.config"));
+    assert.equal(empty.requestId, "dashboard-load-empty");
+    assert.equal(empty.config, null);
+
+    const config = { version: 2 as const, widgets: [] };
+    socket.send(JSON.stringify({
+      type: "dashboard.config.save",
+      protocolVersion: PROTOCOL_VERSION,
+      requestId: "dashboard-save-test",
+      config,
+      expectedRevision: null,
+    }));
+    const saved = serverDashboardSavedSchema.parse(await waitFor("dashboard.saved"));
+    assert.equal(saved.requestId, "dashboard-save-test");
+    assert.deepEqual(saved.config, config);
+    assert.deepEqual(JSON.parse(
+      (database.prepare("SELECT layout_json FROM dashboards WHERE id = ?").get("default") as { layout_json: string }).layout_json,
+    ), config);
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.request",
+      protocolVersion: PROTOCOL_VERSION,
+      requestId: "dashboard-load-saved",
+    }));
+    const loaded = serverDashboardConfigSchema.parse(await waitFor("dashboard.config"));
+    assert.equal(loaded.requestId, "dashboard-load-saved");
+    assert.deepEqual(loaded.config, config);
+    assert.equal(loaded.revision, saved.revision);
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.save",
+      protocolVersion: PROTOCOL_VERSION,
+      requestId: "dashboard-save-stale",
+      config: { version: 2, widgets: [{ type: "entities", id: "other", size: "wide", title: "", ids: [] }] },
+      expectedRevision: null,
+    }));
+    const conflict = serverErrorSchema.parse(await waitFor("system.error"));
+    assert.equal(conflict.code, "DASHBOARD_CONFLICT");
+    assert.equal(conflict.requestId, "dashboard-save-stale");
+    assert.deepEqual(JSON.parse(
+      (database.prepare("SELECT layout_json FROM dashboards WHERE id = ?").get("default") as { layout_json: string }).layout_json,
+    ), config);
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.save",
+      protocolVersion: PROTOCOL_VERSION,
+      requestId: "dashboard-save-current",
+      config,
+      expectedRevision: saved.revision,
+    }));
+    const current = serverDashboardSavedSchema.parse(await waitFor("dashboard.saved"));
+    assert.equal(current.requestId, "dashboard-save-current");
   } finally {
     socket?.terminate();
     await application.close();

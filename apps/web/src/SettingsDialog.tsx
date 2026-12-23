@@ -4,17 +4,18 @@ import { Icon } from "./icons.js";
 import type { Entity } from "./use-dashboard.js";
 import { entityName } from "./values.js";
 
-const names = { energy: "Energiefluss", chart: "Diagramm", entities: "Entitäten" } as const;
+const names = { energy: "Energiefluss", chart: "Diagramm", entities: "Entitäten", text: "Text", clock: "Uhr" } as const;
 
 export function SettingsDialog({ config, entities, onClose, onSave }: {
   config: DashboardConfig;
   entities: Record<string, Entity>;
   onClose: () => void;
-  onSave: (value: DashboardConfig) => string | undefined;
+  onSave: (value: DashboardConfig) => Promise<string | undefined>;
 }) {
   const [widgets, setWidgets] = useState(config.widgets);
   const [newType, setNewType] = useState<WidgetConfig["type"]>("chart");
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const nextId = useRef(0);
   useEffect(() => {
@@ -22,7 +23,7 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
     return () => { dialog.current?.close(); };
   }, []);
 
-  const save = (event: FormEvent<HTMLFormElement>) => {
+  const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const value = (widget: WidgetConfig, field: string) => String(form.get(`${widget.id}.${field}`) ?? "");
@@ -37,14 +38,28 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
         if (widget.type === "chart") return {
           ...common, title: text("title"), expression: value(widget, "expression"), unit: text("unit"),
           presentation: text("presentation"),
+          defaultRange: text("defaultRange"), refreshSeconds: Number(text("refreshSeconds")),
+          lineWidth: Number(text("lineWidth")), color: text("color"),
+          showLegend: form.get(`${widget.id}.showLegend`) === "on",
+          ...(text("yMin") !== "" ? { yMin: Number(text("yMin")) } : {}),
+          ...(text("yMax") !== "" ? { yMax: Number(text("yMax")) } : {}),
+        };
+        if (widget.type === "text") return { ...common, title: text("title"), text: value(widget, "text") };
+        if (widget.type === "clock") return {
+          ...common, title: text("title"),
+          showDate: form.get(`${widget.id}.showDate`) === "on",
+          showSeconds: form.get(`${widget.id}.showSeconds`) === "on",
         };
         return { ...common, title: text("title"), ids: parseEntityIds(value(widget, "ids")) };
       }) });
-      const saveError = onSave(saved);
+      setSaving(true);
+      const saveError = await onSave(saved);
       if (saveError) setError(saveError);
       else onClose();
     } catch {
-      setError("Eingaben ungültig. Maximal 12 Widgets, 30 Entitäten je Gruppe und 8192 Zeichen je Abfrage.");
+      setError("Eingaben ungültig oder konnten nicht gespeichert werden. Maximal 12 Widgets, 30 Entitäten je Gruppe, 8192 Zeichen je Abfrage und 48 KiB insgesamt.");
+    } finally {
+      setSaving(false);
     }
   };
   const move = (index: number, direction: -1 | 1) => setWidgets((current) => {
@@ -93,11 +108,34 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
             <label>Diagrammtyp<select name={`${widget.id}.presentation`} defaultValue={widget.presentation}>
               <option value="line">Linien</option><option value="bar">Balken</option>
             </select></label>
+            <label>Standard-Zeitraum<select name={`${widget.id}.defaultRange`} defaultValue={widget.defaultRange ?? "24h"}>
+              <option value="1h">1 Stunde</option><option value="6h">6 Stunden</option>
+              <option value="24h">24 Stunden</option><option value="7T">7 Tage</option>
+            </select></label>
+            <label>Aktualisierung<select name={`${widget.id}.refreshSeconds`} defaultValue={widget.refreshSeconds ?? 0}>
+              <option value="0">Manuell</option><option value="30">30 Sekunden</option>
+              <option value="60">1 Minute</option><option value="300">5 Minuten</option>
+              <option value="900">15 Minuten</option><option value="3600">1 Stunde</option>
+            </select></label>
+            <label>Linienbreite<input type="number" name={`${widget.id}.lineWidth`} min={1} max={8} step="0.5" defaultValue={widget.lineWidth ?? 2} /></label>
+            <label>Farbe der ersten Datenreihe<input type="color" name={`${widget.id}.color`} defaultValue={widget.color ?? "#83cbb0"} /></label>
+            <label>Achsenminimum (leer = automatisch)<input type="number" step="any" name={`${widget.id}.yMin`} defaultValue={widget.yMin ?? ""} /></label>
+            <label>Achsenmaximum (leer = automatisch)<input type="number" step="any" name={`${widget.id}.yMax`} defaultValue={widget.yMax ?? ""} /></label>
           </div>
+          <label className="checkbox-field"><input type="checkbox" name={`${widget.id}.showLegend`} defaultChecked={widget.showLegend ?? true} />Legende anzeigen</label>
         </>}
         {widget.type === "entities" && <>
           <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
-          <label>Entitäts-IDs (Komma oder Zeilenumbruch)<textarea name={`${widget.id}.ids`} rows={3} defaultValue={widget.ids.join("\n")} /></label>
+          <EntityPicker id={widget.id} initialIds={widget.ids} entities={entities} />
+        </>}
+        {widget.type === "text" && <>
+          <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
+          <label>Text<textarea name={`${widget.id}.text`} rows={4} maxLength={4000} defaultValue={widget.text} /></label>
+        </>}
+        {widget.type === "clock" && <>
+          <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
+          <label className="checkbox-field"><input type="checkbox" name={`${widget.id}.showDate`} defaultChecked={widget.showDate} />Datum anzeigen</label>
+          <label className="checkbox-field"><input type="checkbox" name={`${widget.id}.showSeconds`} defaultChecked={widget.showSeconds} />Sekunden anzeigen</label>
         </>}
         <label className="size-field">Widgetgröße<select name={`${widget.id}.size`} defaultValue={widget.size}>
           <option value="compact">Kompakt</option><option value="half">Halb</option><option value="wide">Breit</option>
@@ -106,13 +144,30 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
       <div className="add-widget">
         <label>Widgettyp<select value={newType} onChange={(event) => {
           const value = event.currentTarget.value;
-          if (value === "energy" || value === "chart" || value === "entities") setNewType(value);
-        }}><option value="energy">Energiefluss</option><option value="chart">Diagramm</option><option value="entities">Entitäten</option></select></label>
+          if (value === "energy" || value === "chart" || value === "entities" || value === "text" || value === "clock") setNewType(value);
+        }}><option value="energy">Energiefluss</option><option value="chart">Diagramm</option><option value="entities">Entitäten</option><option value="text">Text</option><option value="clock">Uhr</option></select></label>
         <button type="button" className="secondary-button" onClick={add} disabled={widgets.length >= 12}>Widget hinzufügen</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" className="secondary-button" onClick={onClose}>Abbrechen</button>
-        <button type="submit" className="primary-button">Speichern</button></div>
+        <button type="submit" className="primary-button" disabled={saving}>{saving ? "Speichert …" : "Speichern"}</button></div>
     </form>
   </dialog>;
+}
+
+function EntityPicker({ id, initialIds, entities }: { id: string; initialIds: string[]; entities: Record<string, Entity> }) {
+  const [text, setText] = useState(initialIds.join("\n"));
+  const [selected, setSelected] = useState("");
+  return <>
+    <label>Entität auswählen<select value={selected} onChange={(event) => setSelected(event.currentTarget.value)}>
+      <option value="">Entität wählen</option>
+      {Object.values(entities).sort((a, b) => entityName(a, a.entityId).localeCompare(entityName(b, b.entityId))).map((entity) =>
+        <option key={entity.entityId} value={entity.entityId}>{entityName(entity, entity.entityId)} ({entity.entityId})</option>)}
+    </select></label>
+    <button type="button" className="secondary-button" disabled={!selected} onClick={() => {
+      setText((current) => [...new Set([...parseEntityIds(current), selected])].join("\n"));
+      setSelected("");
+    }}>Entität hinzufügen</button>
+    <label>Entitäts-IDs (Komma oder Zeilenumbruch)<textarea name={`${id}.ids`} rows={3} value={text} onChange={(event) => setText(event.currentTarget.value)} /></label>
+  </>;
 }

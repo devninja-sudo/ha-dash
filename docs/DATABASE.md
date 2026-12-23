@@ -16,10 +16,16 @@ Für ältere Datenbanken mit `user_version = 1`, aber noch ohne `schema_migratio
 | --- | --- | --- |
 | `id` | `TEXT PRIMARY KEY` | stabile Dashboard-ID |
 | `name` | `TEXT NOT NULL` | sichtbarer Name |
-| `layout_json` | `TEXT NOT NULL`, Standard `[]` | serialisiertes Widget-/Layoutmodell |
+| `layout_json` | `TEXT NOT NULL`, Standard `[]` | versionierte Widgetkonfiguration als JSON |
 | `created_at`, `updated_at` | `TEXT NOT NULL` | SQLite-Zeitstempel |
 
-Die Tabelle wird angelegt, aber das Dashboard-CRUD und Layoutschema sind noch nicht implementiert.
+Die aktuelle UI speichert ihre einzelne Standardkonfiguration unter der ID `default`.
+Lesen und Schreiben laufen über validierte WebSocket-Nachrichten; das gemeinsame
+Zod-Schema liegt in `shared/dashboard.ts`. Das Datenbankschema bleibt dabei
+unabhängig von der Anwendungskonfigurationsversion (`version: 2`). Mehrere
+Dashboards sowie frei positionierbare Widgets sind noch nicht implementiert.
+Das Speichern prüft transaktional die vom Client gelesene Inhaltsrevision;
+veraltete Bearbeitungen werden abgelehnt statt andere Änderungen zu überschreiben.
 
 ### `app_settings`
 

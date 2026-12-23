@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { CONFIG_KEY, LEGACY_CONFIG_KEY, defaultConfig, newWidget, parseEntityIds, readConfig, validateConfig } from "./dashboard-config.js";
 import { EnergyWidget } from "./EnergyWidget.js";
 import { EntityWidget } from "./EntityWidget.js";
+import { InfoWidget } from "./InfoWidget.js";
 import { entityName, entityValue, formatPower, powerWatts, seriesName } from "./values.js";
 import type { Entity } from "./use-dashboard.js";
 
@@ -24,6 +25,13 @@ test("validates saved widget configuration and reports broken storage", () => {
   assert.match(readConfig({ getItem: () => JSON.stringify({ ...config, widgets: [{ ...config.widgets[0], size: "huge" }] }) }).error ?? "", /ungültig/);
   assert.throws(() => validateConfig({ ...config, widgets: [config.widgets[0], config.widgets[0]] }));
   assert.throws(() => validateConfig({ ...config, widgets: [{ ...config.widgets[2], ids: Array.from({ length: 31 }, () => "sensor.room") }] }));
+  assert.throws(() => validateConfig({
+    version: 2,
+    widgets: Array.from({ length: 6 }, (_, index) => ({
+      ...newWidget("chart", `chart-${index}`),
+      expression: "x".repeat(8192),
+    })),
+  }));
   assert.deepEqual(parseEntityIds("sensor.a, sensor.b\nsensor.a\n\nlight.c"), ["sensor.a", "sensor.b", "light.c"]);
 });
 
@@ -47,6 +55,37 @@ test("migrates legacy settings in memory and prefers valid v2 without overwritin
   entries.set(CONFIG_KEY, "bad");
   assert.match(readConfig(storage).error ?? "", /nicht lesbar/);
   assert.equal(entries.get(LEGACY_CONFIG_KEY), JSON.stringify(legacy));
+});
+
+test("validates chart settings and preserves existing chart configurations", () => {
+  const chart = newWidget("chart", "chart");
+  assert.equal(chart.type, "chart");
+  if (chart.type !== "chart") throw new Error("Expected chart");
+  assert.deepEqual(validateConfig({ version: 2, widgets: [chart] }).widgets[0], chart);
+  const configured = {
+    ...chart, defaultRange: "1h", refreshSeconds: 30, lineWidth: 3,
+    color: "#123abc", showLegend: false, yMin: -10, yMax: 50,
+  };
+  assert.deepEqual(validateConfig({ version: 2, widgets: [configured] }).widgets[0], configured);
+  assert.throws(() => validateConfig({ version: 2, widgets: [{ ...configured, yMin: 50 }] }));
+  assert.throws(() => validateConfig({ version: 2, widgets: [{ ...configured, refreshSeconds: 1 }] }));
+  assert.throws(() => validateConfig({ version: 2, widgets: [{ ...configured, color: "red" }] }));
+});
+
+test("renders configured text safely and validates clock and text widgets", () => {
+  const text = newWidget("text", "text");
+  const clock = newWidget("clock", "clock");
+  if (text.type !== "text" || clock.type !== "clock") throw new Error("Expected info widgets");
+  const config = validateConfig({ version: 2, widgets: [
+    { ...text, title: "Notiz", text: "<script>alert(1)</script>" },
+    { ...clock, showDate: false, showSeconds: true },
+  ] });
+  const renderedText = config.widgets[0];
+  if (!renderedText || renderedText.type !== "text") throw new Error("Expected text");
+  const html = renderToStaticMarkup(createElement(InfoWidget, { config: renderedText }));
+  assert.match(html, /&lt;script&gt;/);
+  assert.doesNotMatch(html, /<script>/);
+  assert.equal(config.widgets.length, 2);
 });
 
 test("formats real entity states and handles missing, unavailable and power units", () => {

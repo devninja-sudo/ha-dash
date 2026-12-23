@@ -4,12 +4,12 @@ import type { Entity } from "./use-dashboard.js";
 import { entityName, entityValue } from "./values.js";
 
 export function EntityWidget({ config, entities, connected, onConfigure, anchor }: {
-  config: EntityConfig; entities: Record<string, Entity>; connected: boolean; onConfigure: () => void; anchor?: string | undefined;
+  config: EntityConfig; entities: Record<string, Entity>; connected: boolean; onConfigure?: (() => void) | undefined; anchor?: string | undefined;
 }) {
   return <section className={`widget entities-widget span-${config.size}`} id={anchor} aria-label={config.title || "Entitäten"}>
     <div className="widget-heading">
       <h2>{config.title || "Entitäten"}</h2>
-      <button className="icon-button" onClick={onConfigure} aria-label="Entitäten konfigurieren"><Icon name="settings" /></button>
+      {onConfigure && <button className="icon-button" onClick={onConfigure} aria-label="Entitäten konfigurieren"><Icon name="settings" /></button>}
     </div>
     {config.ids.length === 0
       ? <div className="entity-empty">Keine Entitäten konfiguriert</div>

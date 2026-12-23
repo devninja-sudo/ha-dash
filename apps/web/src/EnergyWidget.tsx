@@ -14,7 +14,7 @@ function Flow({ path, direction, color, markerId }: { path: string; direction: "
 }
 
 export function EnergyWidget({ config, entities, connected, onConfigure, anchor }: {
-  config: EnergyConfig; entities: Record<string, Entity>; connected: boolean; onConfigure: () => void; anchor?: string | undefined;
+  config: EnergyConfig; entities: Record<string, Entity>; connected: boolean; onConfigure?: (() => void) | undefined; anchor?: string | undefined;
 }) {
   const markerId = `energy-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const solar = powerWatts(entities[config.solar]);
@@ -32,7 +32,7 @@ export function EnergyWidget({ config, entities, connected, onConfigure, anchor 
     <div className="widget-heading">
       <h2>Energiefluss</h2>
       <div className="heading-actions">{status && <span className="widget-status">{status}</span>}
-        <button className="icon-button" aria-label="Energiefluss konfigurieren" onClick={onConfigure}><Icon name="settings" /></button></div>
+        {onConfigure && <button className="icon-button" aria-label="Energiefluss konfigurieren" onClick={onConfigure}><Icon name="settings" /></button>}</div>
     </div>
     <div className="energy-visual">
       <svg className="flow-lines" viewBox="0 0 600 270" preserveAspectRatio="none" aria-hidden="true">

@@ -71,26 +71,28 @@ Es sind keine Zugangsdaten enthalten. Der HA-Read-only-Client kann per Environme
 
 ## Dashboard einrichten
 
-Über **Konfiguration** lassen sich Home-Assistant-Entitäts-IDs für
+Über **Bearbeiten** und anschließend **Widgets konfigurieren** lassen sich Home-Assistant-Entitäts-IDs für
 Solar, Netz, Haus, Batteriespeicher und Ladezustand zuordnen. Leistungssensoren
 benötigen die Einheit `W`, `kW` oder `MW`. Für das Netz bedeutet ein positiver
 Wert Bezug, ein negativer Einspeisung; das Vorzeichen der Batterieleistung
 ist im Dialog wählbar. Animationen laufen nur bei bekannter Datenrichtung.
 
-Für jedes Diagramm können Titel, PromQL-Abfrage, Achseneinheit und Linien- oder
-Balkendarstellung hinterlegt werden.
-Die Zeiträume und die Aktualisierung werden explizit ausgewählt; es gibt keine
-automatischen Abfrageintervalle im Browser. Beliebige HA-Entitäts-IDs werden
-komma- oder zeilengetrennt angegeben und ausschließlich lesend angezeigt.
-Bis zu zwölf Energiefluss-, Diagramm- und Entitätswidgets lassen sich hinzufügen,
+Für jedes Diagramm können Titel, PromQL-Abfrage, Achseneinheit, Diagrammtyp,
+Standard-Zeitraum, Aktualisierungsintervall, Linienbreite, erste Serienfarbe,
+Legende und optionale Achsengrenzen konfiguriert werden. Eine PromQL-Abfrage
+kann mehrere Zeitreihen liefern. HA-Entitäten können aus der Liste ausgewählt
+oder als IDs eingegeben werden; sie werden ausschließlich lesend angezeigt.
+Bis zu zwölf Energiefluss-, Diagramm-, Entitäts-, Text- und Uhrwidgets lassen sich hinzufügen,
 entfernen, sortieren und jeweils in drei Rastergrößen darstellen. Das Raster ist
 auf 1920 × 1080 ausgelegt; umfangreiche Konfigurationen benötigen Bildlauf.
 
-Die Zuordnung liegt ausschließlich im lokalen Speicher des jeweiligen Browsers,
-nicht in Git oder der Serverdatenbank. Sie wird beim Löschen des Browserprofils
-entfernt und nicht zwischen Geräten synchronisiert. Bestehende V1-Zuordnungen
-werden beim Lesen in das V2-Widgetmodell übernommen; V2 wird erst beim Speichern
-geschrieben und V1 bleibt erhalten. Keine Zugangsdaten oder
+Die Konfiguration wird lokal in SQLite auf dem Dashboard-Backend gespeichert,
+nicht in Git. Dadurch ist sie auf Clients verfügbar, die denselben Server
+verwenden. Wenn noch keine Serverkonfiguration existiert, werden vorhandene
+Browser-Zuordnungen aus V1/V2 beim Öffnen angezeigt und erst durch **Speichern**
+in SQLite übernommen; die Browserkopie bleibt erhalten. Parallel bearbeitete
+Konfigurationen werden gegen Überschreiben geschützt: bei einem Konflikt die
+eigenen Eingaben sichern und die Seite neu laden. Keine Zugangsdaten oder
 vertraulichen Werte in die PromQL-Konfiguration eintragen. Ohne konfigurierte
 Sensoren beziehungsweise erreichbare Datenquellen zeigt das Dashboard
 entsprechende Hinweise statt Beispielwerten. Ein visueller Layout-Editor,

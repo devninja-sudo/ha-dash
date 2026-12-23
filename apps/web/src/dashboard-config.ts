@@ -1,38 +1,28 @@
 import { z } from "zod";
+import { dashboardConfigSchema, type DashboardConfig, type WidgetConfig, type EnergyConfig } from "../../../shared/dashboard.js";
 
-const sizeSchema = z.enum(["compact", "half", "wide"]);
-const entityId = z.string().max(255);
-const common = { id: z.string().min(1).max(128), size: sizeSchema };
-const energySchema = z.object({
-  ...common, type: z.literal("energy"),
-  solar: entityId, grid: entityId, home: entityId, battery: entityId, batteryLevel: entityId,
-  batteryPositive: z.enum(["charge", "discharge"]),
-}).strict();
-const chartSchema = z.object({
-  ...common, type: z.literal("chart"), title: z.string().max(80),
-  expression: z.string().max(8192), unit: z.string().max(40),
-  presentation: z.enum(["line", "bar"]),
-}).strict();
-const entitiesSchema = z.object({
-  ...common, type: z.literal("entities"), title: z.string().max(80),
-  ids: z.array(entityId.min(1)).max(30),
-}).strict();
-const dashboardConfigSchema = z.object({
-  version: z.literal(2),
-  widgets: z.array(z.discriminatedUnion("type", [energySchema, chartSchema, entitiesSchema])).max(12),
-}).strict().refine(
-  (config) => new Set(config.widgets.map((widget) => widget.id)).size === config.widgets.length,
-  "Widget-IDs müssen eindeutig sein",
-);
 const legacySchema = z.object({
-  energy: energySchema.omit({ id: true, type: true }),
-  chart: chartSchema.omit({ id: true, type: true, title: true, presentation: true }),
-  entities: entitiesSchema.omit({ id: true, type: true, title: true }),
+  energy: z.object({
+    size: z.enum(["compact", "half", "wide"]),
+    solar: z.string().max(255),
+    grid: z.string().max(255),
+    home: z.string().max(255),
+    battery: z.string().max(255),
+    batteryLevel: z.string().max(255),
+    batteryPositive: z.enum(["charge", "discharge"]),
+  }).strict(),
+  chart: z.object({
+    size: z.enum(["compact", "half", "wide"]),
+    expression: z.string().max(8192),
+    unit: z.string().max(40),
+  }).strict(),
+  entities: z.object({
+    size: z.enum(["compact", "half", "wide"]),
+    ids: z.array(z.string().min(1).max(255)).max(30),
+  }).strict(),
 }).strict();
 
-export type DashboardConfig = z.infer<typeof dashboardConfigSchema>;
-export type WidgetConfig = DashboardConfig["widgets"][number];
-export type EnergyConfig = Extract<WidgetConfig, { type: "energy" }>;
+export type { DashboardConfig, WidgetConfig, EnergyConfig, TextConfig, ClockConfig } from "../../../shared/dashboard.js";
 export type ChartConfig = Extract<WidgetConfig, { type: "chart" }>;
 export type EntityConfig = Extract<WidgetConfig, { type: "entities" }>;
 export const CONFIG_KEY = "ha-dash.dashboard.v2";
@@ -43,6 +33,8 @@ export function newWidget(type: WidgetConfig["type"], id: string): WidgetConfig 
     type, id, size: "half", solar: "", grid: "", home: "", battery: "", batteryLevel: "", batteryPositive: "charge",
   };
   if (type === "chart") return { type, id, size: "half", title: "", expression: "", unit: "", presentation: "line" };
+  if (type === "text") return { type, id, size: "compact", title: "", text: "" };
+  if (type === "clock") return { type, id, size: "compact", title: "", showDate: true, showSeconds: false };
   return { type, id, size: "wide", title: "", ids: [] };
 }
 
