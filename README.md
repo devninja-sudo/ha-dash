@@ -96,7 +96,7 @@ Alternativ (z. B. für Automatisierung) lassen sich weiterhin `HA_WEBSOCKET_URL`
 
 ## Dashboard einrichten
 
-Nach der Installation sind alle Dashboards leer: Oben stehen nur Uhrzeit und Datum, links die Dashboards. Einzige Ausnahme ist das Dashboard **Energie**, das bereits ein Energiefluss-Widget enthält. Alles Weitere wird ausschließlich selbst hinzugefügt: **Bearbeiten** → Widget-Typ wählen → **Widget hinzufügen** → im Raster auf Größe ziehen → **Speichern**. Neue Dashboards mit eigenem Namen legst du im Bearbeitungsmodus unter „Neu“ an.
+Nach der Installation sind alle Dashboards leer: Oben stehen nur Uhrzeit und Datum; das Raster nutzt die ganze Fläche. Die Dashboards erreichst du über das Menü (☰) oben links, das sich nach der Auswahl wieder schließt. Einzige Ausnahme ist das Dashboard **Energie**, das bereits ein Energiefluss-Widget enthält. Alles Weitere wird ausschließlich selbst hinzugefügt: Menü → **Bearbeiten** → in der Leiste unten **+ Widget** (Pop-up) → im Raster auf Größe ziehen → **Speichern**. Neue Dashboards mit eigenem Namen legst du im Bearbeitungsmodus über **Dashboards** (Pop-up) an; das Raster bleibt dabei in voller Größe.
 
 Über **Bearbeiten** und anschließend **Widgets konfigurieren** lassen sich Home-Assistant-Entitäts-IDs für
 Solar, Netz, Haus, Batteriespeicher und Ladezustand zuordnen. Leistungssensoren

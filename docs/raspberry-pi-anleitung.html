@@ -69,7 +69,7 @@ cd ha-dash</pre>
 <p>Die Zugangsdaten bleiben auf dem Pi gespeichert (auch nach Updates) und werden dir nie wieder angezeigt. Zum Ändern einfach neue Werte eintragen; leere Tokenfelder behalten das bisherige Token.</p>
 
 <h2>6. Dashboard einrichten</h2>
-<p>Alle Dashboards sind zu Beginn leer (nur Uhrzeit und Datum); lediglich <b>Energie</b> enthält schon das Energiefluss-Diagramm. Links unten <b>Bearbeiten</b> tippen, Widget-Typ wählen und <b>Widget hinzufügen</b>; im Fenster die Home-Assistant-Entitäten auswählen. Danach das Widget am Griff verschieben und an der Ecke auf die gewünschte Größe ziehen. Eigene Dashboards mit eigenem Namen entstehen unter „Neu“. Zum Abschluss <b>Speichern</b>. Lampen, Schalter, Szenen, Rollläden, Heizung und Mediaplayer lassen sich direkt antippen.</p>
+<p>Alle Dashboards sind zu Beginn leer (nur Uhrzeit und Datum); lediglich <b>Energie</b> enthält schon das Energiefluss-Diagramm. Oben links das Menü (☰) öffnen und <b>Bearbeiten</b> tippen; unten erscheint eine Leiste: <b>+ Widget</b>, Typ wählen und <b>Hinzufügen</b>; im Fenster die Home-Assistant-Entitäten auswählen. Danach das Widget am Griff verschieben und an der Ecke auf die gewünschte Größe ziehen. Eigene Dashboards mit eigenem Namen entstehen über <b>Dashboards</b> in der Leiste. Zum Abschluss <b>Speichern</b>. Lampen, Schalter, Szenen, Rollläden, Heizung und Mediaplayer lassen sich direkt antippen.</p>
 
 <h2>Hilfe</h2>
 <p><b>Kein Dashboard?</b> Terminal öffnen: <code>systemctl status ha-dash --no-pager</code> bzw. <code>sudo journalctl -u ha-dash -n 50 --no-pager</code>. Für automatischen Desktop-Login ggf. <code>sudo raspi-config</code> → „Desktop Autologin“. Bildschirmkabel und USB-Touchverbindung prüfen.</p>

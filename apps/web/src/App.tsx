@@ -9,6 +9,7 @@ import { newWidget, readConfig, type DashboardConfig, type WidgetConfig } from "
 import { Icon } from "./icons.js";
 import { ConnectionsDialog } from "./ConnectionsDialog.js";
 import { UpdateDialog } from "./UpdateDialog.js";
+import { AddWidgetDialog, DashboardsDialog } from "./EditDialogs.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { useDashboard } from "./use-dashboard.js";
 
@@ -28,6 +29,9 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [dashboardsOpen, setDashboardsOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [newType, setNewType] = useState<WidgetConfig["type"]>("chart");
   const [editRevision, setEditRevision] = useState<string | null>(null);
@@ -104,8 +108,10 @@ export function App() {
     try {
       setDraft(positionWidgets({ ...draft, widgets: [...draft.widgets, newWidget(newType, id)] }));
       setDashboardError("");
+      setAddOpen(false);
       setSettingsOpen(true);
     } catch (error) {
+      setAddOpen(false);
       setDashboardError(error instanceof Error ? error.message : "Kein Platz mehr im Raster.");
     }
   };
@@ -185,8 +191,17 @@ export function App() {
     : dashboard.haStatus === "timeout" ? "Home Assistant: Zeitüberschreitung"
       : dashboard.haStatus === "disabled" ? "Home Assistant nicht konfiguriert"
         : dashboard.haStatus === "connection_error" || dashboard.haStatus === "disconnected" ? "Home Assistant nicht erreichbar" : "";
+  const nav = (action: () => void) => () => { setMenuOpen(false); action(); };
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close = (event: KeyboardEvent) => { if (event.key === "Escape") setMenuOpen(false); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [menuOpen]);
   return <div className="app-shell" id="top">
-    <aside className="sidebar">
+    <button type="button" className="menu-button" aria-label="Menü öffnen" aria-expanded={menuOpen} onClick={() => setMenuOpen(true)}><Icon name="menu" /></button>
+    {menuOpen && <div className="sidebar-backdrop" onClick={() => setMenuOpen(false)} />}
+    <aside className={`sidebar${menuOpen ? " sidebar--open" : ""}`} aria-hidden={!menuOpen} inert={!menuOpen}>
       <a className="brand" href="#top" aria-label="ha-dash Startseite"><span className="brand-mark"><Icon name="home" /></span>
         <span>ha<span className="brand-accent">.</span>dash</span></a>
       <nav className="navigation" aria-label="Hauptnavigation">
@@ -194,17 +209,17 @@ export function App() {
           className={`nav-link${entry.id === dashboard.dashboardId ? " nav-link--active" : ""}`}
           disabled={dashboardBusy || !dashboard.dashboardConfigLoaded || dirty}
           aria-current={entry.id === dashboard.dashboardId ? "page" : undefined}
-          onClick={() => void changeDashboard(entry.id)}><Icon name={entry.id === "energy" ? "sun" : "home"} /><span>{entry.name}</span></button>)}
+          onClick={nav(() => void changeDashboard(entry.id))}><Icon name={entry.id === "energy" ? "sun" : "home"} /><span>{entry.name}</span></button>)}
       </nav>
       <div className="sidebar-bottom">
-        <button className="nav-link" onClick={() => setUpdatesOpen(true)}>
+        <button className="nav-link" onClick={nav(() => setUpdatesOpen(true))}>
           <Icon name="chart" /><span>Updates</span>
         </button>
-        <button className="nav-link" onClick={() => setConnectionsOpen(true)}>
+        <button className="nav-link" onClick={nav(() => setConnectionsOpen(true))}>
           <Icon name="devices" /><span>Verbindungen</span>
         </button>
         <button className="nav-link" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy || (!editing && !!positioned.error)}
-          aria-pressed={editing} onClick={editing ? discard : startEditing}>
+          aria-pressed={editing} onClick={nav(editing ? discard : startEditing)}>
           <Icon name="settings" /><span>{editing ? "Bearbeiten beenden" : "Bearbeiten"}</span>
         </button>
       </div>
@@ -221,29 +236,12 @@ export function App() {
         {positioned.error && !editing && <div className="notice" role="alert">{positioned.error} Bitte Konfiguration überprüfen.</div>}
         {dashboard.connection === "disconnected" && <div className="notice" role="alert">Backend nicht erreichbar</div>}
         {dashboard.connection === "connected" && needsHa && haError && <div className="notice" role="alert">{haError} <button type="button" className="secondary-button" onClick={() => setConnectionsOpen(true)}>Verbindungen einrichten</button></div>}
-        {editing && <div className="edit-toolbar">
-          <div className="edit-group"><strong>Widgets</strong>
-            <select aria-label="Widget-Typ" value={newType} onChange={(event) => setNewType(event.currentTarget.value as WidgetConfig["type"])}>
-              <option value="chart">Diagramm</option><option value="entities">Entitäten / Steuerung</option>
-              <option value="energy">Energiefluss</option><option value="text">Text</option><option value="clock">Uhr</option>
-            </select>
-            <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy} onClick={addWidget}>Widget hinzufügen</button>
-            <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy} onClick={openSettings}>Widgets konfigurieren</button>
-          </div>
-          <div className="edit-group"><strong>Dashboard</strong>
-            <input aria-label="Dashboardname" maxLength={80} value={renameValue} onChange={(event) => setRenameValue(event.currentTarget.value)} />
-            <button type="button" className="secondary-button" disabled={dirty || dashboardBusy || !renameValue.trim() || renameValue.trim() === activeDashboard?.name} onClick={() => void renameDashboard()}>Umbenennen</button>
-            {dashboard.dashboardId !== "default" && <button type="button" className="secondary-button" disabled={dirty || dashboardBusy || !dashboard.dashboardRevision} onClick={() => void deleteDashboard()}>Löschen</button>}
-          </div>
-          <div className="edit-group"><strong>Neu</strong>
-            <input aria-label="Name des neuen Dashboards" placeholder="Name des neuen Dashboards" maxLength={80} value={dashboardName} onChange={(event) => setDashboardName(event.currentTarget.value)} />
-            <button type="button" className="secondary-button" disabled={dirty || dashboardBusy || !dashboardName.trim() || dashboard.dashboards.length >= 20} onClick={() => void createDashboard()}>Dashboard hinzufügen</button>
-          </div>
-          <div className="edit-group">
-            <button type="button" className="primary-button" disabled={dashboardBusy} onClick={() => void save()}>Speichern</button>
-            <button type="button" className="secondary-button" disabled={dashboardBusy} onClick={discard}>Verwerfen</button>
-            <span>Widgets per Griff verschieben, an der Ecke Größe ändern.</span>
-          </div>
+        {editing && <div className="edit-bar" role="toolbar" aria-label="Bearbeiten">
+          <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy} onClick={() => setAddOpen(true)}>+ Widget</button>
+          <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy} onClick={openSettings}>Konfigurieren</button>
+          <button type="button" className="secondary-button" disabled={dashboardBusy} onClick={() => setDashboardsOpen(true)}>Dashboards</button>
+          <button type="button" className="primary-button" disabled={dashboardBusy} onClick={() => void save()}>Speichern</button>
+          <button type="button" className="secondary-button" disabled={dashboardBusy} onClick={discard}>Verwerfen</button>
         </div>}
         <div className="dashboard-grid-scroll"><div className={`dashboard-grid${editing ? " dashboard-grid--editing" : ""}${positioned.error && !draft ? " dashboard-grid--fallback" : ""}`}>
           {config.widgets.map((widget) => {
@@ -259,6 +257,15 @@ export function App() {
         </div></div>
       </div>
     </main>
+    {addOpen && <AddWidgetDialog type={newType} onType={setNewType} onAdd={addWidget} onClose={() => setAddOpen(false)} />}
+    {dashboardsOpen && <DashboardsDialog name={renameValue} onName={setRenameValue} newName={dashboardName} onNewName={setDashboardName}
+      canRename={!dirty && !dashboardBusy && !!renameValue.trim() && renameValue.trim() !== activeDashboard?.name}
+      canCreate={!dirty && !dashboardBusy && !!dashboardName.trim() && dashboard.dashboards.length < 20}
+      canDelete={!dirty && !dashboardBusy && dashboard.dashboardId !== "default" && !!dashboard.dashboardRevision}
+      onRename={() => { setDashboardsOpen(false); void renameDashboard(); }}
+      onCreate={() => { setDashboardsOpen(false); void createDashboard(); }}
+      onDelete={() => { setDashboardsOpen(false); void deleteDashboard(); }}
+      onClose={() => setDashboardsOpen(false)} />}
     {updatesOpen && <UpdateDialog onClose={() => setUpdatesOpen(false)} />}
     {connectionsOpen && <ConnectionsDialog haStatus={dashboard.haStatus} metricsStatus={dashboard.metricsStatus} onClose={() => setConnectionsOpen(false)} />}
     {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
