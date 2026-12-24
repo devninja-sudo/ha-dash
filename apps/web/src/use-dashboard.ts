@@ -17,6 +17,8 @@ type PendingDashboard = {
   timer: number;
 };
 
+export interface ServiceCall { entityId: string; service: string; option?: string; value?: number }
+
 export function useDashboard() {
   const [connection, setConnection] = useState<Connection>("connecting");
   const [haStatus, setHaStatus] = useState<HaStatus>("disabled");
@@ -50,8 +52,8 @@ export function useDashboard() {
     });
   }, []);
 
-  const callService = useCallback(async (entityId: string, service: "turn_on" | "turn_off" | "toggle") => {
-    await dashboardRequest({ type: "ha.call_service", entityId, service }, "ha-service");
+  const callService = useCallback(async (call: ServiceCall) => {
+    await dashboardRequest({ type: "ha.call_service", ...call }, "ha-service");
   }, [dashboardRequest]);
 
   const refreshDashboards = useCallback(async () => {

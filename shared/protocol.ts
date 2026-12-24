@@ -120,14 +120,39 @@ export const metricsCancelSchema = z.object({
   targetRequestId: requestIdSchema,
 }).strict();
 
-export const SWITCHABLE_DOMAINS = ["light", "switch", "input_boolean", "fan"] as const;
+/** Services the dashboard may call, per Home Assistant domain. Nothing else is ever forwarded. */
+export const ALLOWED_SERVICES: Record<string, readonly string[]> = {
+  light: ["turn_on", "turn_off", "toggle"],
+  switch: ["turn_on", "turn_off", "toggle"],
+  input_boolean: ["turn_on", "turn_off", "toggle"],
+  fan: ["turn_on", "turn_off", "toggle"],
+  scene: ["turn_on"],
+  script: ["turn_on"],
+  button: ["press"],
+  input_button: ["press"],
+  cover: ["open_cover", "close_cover", "stop_cover", "toggle"],
+  select: ["select_option"],
+  input_select: ["select_option"],
+  number: ["set_value"],
+  climate: ["set_temperature", "set_hvac_mode"],
+  media_player: ["media_play_pause", "media_previous_track", "media_next_track", "volume_up", "volume_down"],
+  input_number: ["set_value"],
+};
 export const haCallServiceSchema = z.object({
   type: z.literal("ha.call_service"),
   protocolVersion: protocolVersionSchema,
   requestId: requestIdSchema,
-  entityId: z.string().regex(new RegExp(`^(${SWITCHABLE_DOMAINS.join("|")})\\.[a-z0-9_]{1,128}$`)),
-  service: z.enum(["turn_on", "turn_off", "toggle"]),
-}).strict();
+  entityId: z.string().regex(/^[a-z_]+\.[a-z0-9_]{1,128}$/),
+  service: z.string().regex(/^[a-z_]{1,32}$/),
+  option: z.string().min(1).max(255).optional(),
+  value: z.number().finite().optional(),
+}).strict().refine((message) => {
+  const domain = message.entityId.split(".")[0] as string;
+  if (!ALLOWED_SERVICES[domain]?.includes(message.service)) return false;
+  if (message.service === "select_option" || message.service === "set_hvac_mode") return message.option !== undefined && message.value === undefined;
+  if (message.service === "set_value" || message.service === "set_temperature") return message.value !== undefined && message.option === undefined;
+  return message.option === undefined && message.value === undefined;
+});
 
 export const clientMessageSchema = z.discriminatedUnion("type", [
   clientPingSchema,

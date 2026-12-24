@@ -1,8 +1,8 @@
 # ha-dash
 
-Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Lampen und Schalter können direkt im Dashboard geschaltet werden; der Dialog **Updates** zeigt Version und Update-Status.
+Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Lampen, Schalter, Szenen, Skripte, Rollläden, Dropdowns (`select`/`input_select`) Zahlenwerte (`number`/`input_number`), Heizung/Klima (`climate`) und Mediaplayer können direkt im Dashboard bedient werden; der Dialog **Updates** zeigt Version und Update-Status.
 
-![ha-dash Dashboard (Beispielansicht ohne konfigurierte Datenquellen)](docs/images/dashboard.png)
+![ha-dash Dashboard „Energie“ (ohne konfigurierte Datenquellen)](docs/images/dashboard.png)
 
 ## Architekturentscheidungen
 
@@ -96,6 +96,8 @@ Alternativ (z. B. für Automatisierung) lassen sich weiterhin `HA_WEBSOCKET_URL`
 
 ## Dashboard einrichten
 
+Nach der Installation sind alle Dashboards leer: Oben stehen nur Uhrzeit und Datum; das Raster nutzt die ganze Fläche. Die Dashboards erreichst du über das Menü (☰) oben links, das sich nach der Auswahl wieder schließt. Einzige Ausnahme ist das Dashboard **Energie**, das bereits ein Energiefluss-Widget enthält. Alles Weitere wird ausschließlich selbst hinzugefügt: Menü → **Bearbeiten** → in der Leiste unten **+ Widget** (Pop-up) → im Raster auf Größe ziehen → **Speichern**. Neue Dashboards mit eigenem Namen legst du im Bearbeitungsmodus über **Dashboards** (Pop-up) an; das Raster bleibt dabei in voller Größe.
+
 Über **Bearbeiten** und anschließend **Widgets konfigurieren** lassen sich Home-Assistant-Entitäts-IDs für
 Solar, Netz, Haus, Batteriespeicher und Ladezustand zuordnen. Leistungssensoren
 benötigen die Einheit `W`, `kW` oder `MW`. Für das Netz bedeutet ein positiver
@@ -114,11 +116,11 @@ Pfeiltasten bedienen den jeweils fokussierten Griff. Widgets dürfen sich nicht
 überlappen. Kleine Widgets können intern scrollen. Auf schmalen Bildschirmen
 wird die Anzeige untereinander dargestellt; beim Bearbeiten ist das Raster
 horizontal scrollbar. Umfangreiche Konfigurationen benötigen Bildlauf.
-Über die obere Navigation können bis zu 20 Dashboards gewechselt werden. Im
+Über die linke Navigation können bis zu 20 Dashboards gewechselt werden. Im
 Bearbeitungsmodus lassen sich weitere Dashboards anlegen, umbenennen und nach
-Bestätigung löschen; das Standarddashboard bleibt erhalten. Widget- und Layoutänderungen
-werden zunächst als Entwurf gehalten und erst mit **Dashboard speichern** übernommen.
-Mit **Änderungen verwerfen** kann der Entwurf nach Bestätigung verworfen werden.
+Bestätigung löschen; das Dashboard „Übersicht“ bleibt erhalten. Widget- und Layoutänderungen
+werden zunächst als Entwurf gehalten und erst mit **Speichern** übernommen.
+Mit **Verwerfen** kann der Entwurf nach Bestätigung verworfen werden.
 Dashboardwechsel und Verwaltung sind bei ungespeicherten Änderungen gesperrt.
 
 Die Konfiguration wird lokal in SQLite auf dem Dashboard-Backend gespeichert,
@@ -130,7 +132,7 @@ Konfigurationen werden gegen Überschreiben geschützt: bei einem Konflikt die
 eigenen Eingaben sichern und die Seite neu laden. Keine Zugangsdaten oder
 vertraulichen Werte in die PromQL-Konfiguration eintragen. Ohne konfigurierte
 Sensoren beziehungsweise erreichbare Datenquellen zeigt das Dashboard
-entsprechende Hinweise statt Beispielwerten. HA-Schaltbefehle sind auf `light`, `switch`, `input_boolean` und `fan` (ein/aus/umschalten) beschränkt.
+entsprechende Hinweise statt Beispielwerten. HA-Schaltbefehle sind per Allowlist beschränkt (siehe [Home Assistant](docs/HOME_ASSISTANT.md)).
 
 ## Verzeichnisstruktur
 

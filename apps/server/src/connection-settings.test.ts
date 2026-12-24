@@ -69,10 +69,20 @@ test("connections API validates input and rejects cross-origin writes", async ()
   }
 });
 
-test("protocol only accepts allowlisted switch commands", async () => {
+test("protocol only accepts allowlisted service calls", async () => {
   const { clientMessageSchema } = await import("../../../shared/protocol.js");
-  const base = { type: "ha.call_service", protocolVersion: 1, requestId: "r1" };
-  assert.equal(clientMessageSchema.safeParse({ ...base, entityId: "light.lamp", service: "toggle" }).success, true);
-  assert.equal(clientMessageSchema.safeParse({ ...base, entityId: "lock.door", service: "toggle" }).success, false);
-  assert.equal(clientMessageSchema.safeParse({ ...base, entityId: "light.lamp", service: "reload" }).success, false);
+  const ok = (extra: Record<string, unknown>) => clientMessageSchema.safeParse({ type: "ha.call_service", protocolVersion: 1, requestId: "r1", ...extra }).success;
+  assert.equal(ok({ entityId: "light.lamp", service: "toggle" }), true);
+  assert.equal(ok({ entityId: "input_select.mode", service: "select_option", option: "Eco" }), true);
+  assert.equal(ok({ entityId: "number.target", service: "set_value", value: 21.5 }), true);
+  assert.equal(ok({ entityId: "cover.blind", service: "close_cover" }), true);
+  assert.equal(ok({ entityId: "climate.living", service: "set_temperature", value: 21 }), true);
+  assert.equal(ok({ entityId: "climate.living", service: "set_hvac_mode", option: "heat" }), true);
+  assert.equal(ok({ entityId: "media_player.tv", service: "media_play_pause" }), true);
+  assert.equal(ok({ entityId: "media_player.tv", service: "play_media" }), false);
+  assert.equal(ok({ entityId: "lock.door", service: "unlock" }), false);
+  assert.equal(ok({ entityId: "light.lamp", service: "reload" }), false);
+  assert.equal(ok({ entityId: "select.mode", service: "select_option" }), false);
+  assert.equal(ok({ entityId: "number.target", service: "set_value", value: 1, option: "x" }), false);
+  assert.equal(ok({ entityId: "light.lamp", service: "toggle", value: 1 }), false);
 });
