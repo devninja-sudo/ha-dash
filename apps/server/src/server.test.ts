@@ -254,7 +254,7 @@ test("persists validated dashboard configuration in SQLite over the websocket pr
       type: "dashboard.list.request", protocolVersion: PROTOCOL_VERSION, requestId: "list-dashboards",
     }));
     const list = serverDashboardListSchema.parse(await waitFor("dashboard.list"));
-    assert.deepEqual(list.dashboards, [{ id: "default", name: "Übersicht" }, { id: "second", name: "Energie" }]);
+    assert.deepEqual(list.dashboards, [{ id: "default", name: "Übersicht" }, { id: "energy", name: "Energie" }, { id: "second", name: "Energie" }]);
 
     socket.send(JSON.stringify({
       type: "dashboard.config.request", protocolVersion: PROTOCOL_VERSION, requestId: "load-second", dashboardId: "second",

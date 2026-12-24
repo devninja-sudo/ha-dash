@@ -23,7 +23,7 @@ test("initializes the persistent dashboard and metric cache schema", () => {
       "metric_query_cache",
       "schema_migrations",
     ]);
-    assert.equal(database.pragma("user_version", { simple: true }), 3);
+    assert.equal(database.pragma("user_version", { simple: true }), 4);
     assert.equal(database.pragma("journal_mode", { simple: true }), "wal");
 
     const dashboardColumns = database
@@ -39,6 +39,7 @@ test("initializes the persistent dashboard and metric cache schema", () => {
       { version: 1, name: "001_initial.sql" },
       { version: 2, name: "002_dashboard_layout_schema.sql" },
       { version: 3, name: "003_metric_query_cache.sql" },
+      { version: 4, name: "004_energy_dashboard.sql" },
     ]);
   } finally {
     database.close();
@@ -80,15 +81,15 @@ test("upgrades an existing database without losing dashboard data", () => {
   const database = openDatabase(directory);
   try {
     const dashboard = database
-      .prepare("SELECT id, name, layout_json, layout_schema_version FROM dashboards")
-      .get();
+      .prepare("SELECT id, name, layout_json, layout_schema_version FROM dashboards WHERE id = ?")
+      .get("existing-dashboard");
     assert.deepEqual(dashboard, {
       id: "existing-dashboard",
       name: "Wohnzimmer",
       layout_json: "[{\"id\":\"keep\"}]",
       layout_schema_version: 1,
     });
-    assert.equal(database.pragma("user_version", { simple: true }), 3);
+    assert.equal(database.pragma("user_version", { simple: true }), 4);
   } finally {
     database.close();
     rmSync(directory, { recursive: true, force: true });

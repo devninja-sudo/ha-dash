@@ -40,7 +40,7 @@ export function newWidget(type: WidgetConfig["type"], id: string): WidgetConfig 
 
 export const defaultConfig: DashboardConfig = {
   version: 2,
-  widgets: [newWidget("energy", "energy"), newWidget("chart", "chart"), newWidget("entities", "entities")],
+  widgets: [],
 };
 
 export function readConfig(storage: Pick<Storage, "getItem">): { config: DashboardConfig; error?: string } {
