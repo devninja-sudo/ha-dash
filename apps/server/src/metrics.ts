@@ -28,15 +28,16 @@ type CoverageRow = { cache_key: string; start_ms: number | null; end_ms: number 
 
 export class VictoriaMetricsClient implements MetricsDataSource {
   private status: Status;
+  private sourceKey: string;
   private readonly listeners = new Set<(status: Status) => void>();
-  private readonly sourceKey: string;
   private readonly controllers = new Set<AbortController>();
   private active = 0;
   private closed = false;
   private probeTimer: NodeJS.Timeout | undefined;
   private retryMs = 1000;
+  private generation = 0;
 
-  constructor(private readonly config: VictoriaMetricsConfig, private readonly db: Database.Database) {
+  constructor(private config: VictoriaMetricsConfig, private readonly db: Database.Database) {
     this.status = config.url ? "connecting" : "disabled";
     this.sourceKey = createHash("sha256").update(JSON.stringify([config.url, config.bearerToken])).digest("hex");
     this.trimCache();
@@ -54,26 +55,38 @@ export class VictoriaMetricsClient implements MetricsDataSource {
   }
   start(): void {
     if (!this.config.url || this.closed || this.probeTimer) return;
+    const generation = this.generation;
     const probe = async (): Promise<void> => {
       try {
         await this.fetchQuery({ operation: "instant", expression: "vector(1)", timeMs: Date.now() });
         this.retryMs = 30_000;
       } catch (error) {
-        if (this.closed) return;
+        if (this.closed || generation !== this.generation) return;
         if (error instanceof MetricsError) console.warn(`Metrics connection check failed: ${error.code}`);
         else console.error("Metrics connection check failed internally");
         this.retryMs = Math.min(this.retryMs * 2, 30_000);
       }
-      if (!this.closed) {
+      if (!this.closed && generation === this.generation) {
         this.probeTimer = setTimeout(() => { this.probeTimer = undefined; void probe(); }, this.retryMs);
         this.probeTimer.unref();
       }
     };
     void probe();
   }
+  reconfigure(config: VictoriaMetricsConfig): void {
+    this.close();
+    this.config = config;
+    this.closed = false;
+    this.retryMs = 1000;
+    this.sourceKey = createHash("sha256").update(JSON.stringify([config.url, config.bearerToken])).digest("hex");
+    this.setStatus(config.url ? "connecting" : "disabled");
+    this.start();
+  }
   close(): void {
     this.closed = true;
+    this.generation += 1;
     if (this.probeTimer) clearTimeout(this.probeTimer);
+    this.probeTimer = undefined;
     for (const controller of this.controllers) controller.abort();
   }
   async queryRange(query: MetricQuery, signal?: AbortSignal): Promise<MetricSeries[]> {
@@ -248,6 +261,7 @@ export class VictoriaMetricsClient implements MetricsDataSource {
   private async fetchQuery(query: MetricsQuery, signal?: AbortSignal): Promise<MetricsResult> {
     if (this.active >= this.config.maxConcurrent) throw new MetricsError("VM_BUSY", "Too many concurrent metrics requests", true);
     this.active++;
+    const generation = this.generation;
     const controller = new AbortController();
     this.controllers.add(controller);
     let timedOut = false;
@@ -325,10 +339,10 @@ export class VictoriaMetricsClient implements MetricsDataSource {
         const values = z.array(z.string()).max(this.config.maxSamples).parse(data);
         result = { kind: "strings", values };
       }
-      this.setStatus("connected");
+      if (generation === this.generation) this.setStatus("connected");
       return result;
     } catch (error) {
-      if (signal?.aborted || this.closed) throw new MetricsError("VM_CANCELLED", "Metrics request cancelled");
+      if (signal?.aborted || this.closed || generation !== this.generation) throw new MetricsError("VM_CANCELLED", "Metrics request cancelled");
       this.setStatus("error");
       if (timedOut) throw new MetricsError("VM_TIMEOUT", "Metrics request timed out", true);
       if (error instanceof MetricsError) throw error;

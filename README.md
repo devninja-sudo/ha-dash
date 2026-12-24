@@ -2,6 +2,8 @@
 
 Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Schaltbefehle fehlen.
 
+![ha-dash Dashboard (Beispielansicht ohne konfigurierte Datenquellen)](docs/images/dashboard.png)
+
 ## Architekturentscheidungen
 
 - **Monorepo mit npm workspaces:** Frontend und Backend lassen sich getrennt entwickeln und bauen; das kleine WebSocket-Protokoll wird aus `shared/` gemeinsam typisiert.
@@ -18,6 +20,15 @@ Die genauen Architekturgrenzen und noch nicht implementierten Funktionen sind in
 - Node.js **22.12 oder neuer** (empfohlen: eine aktuelle Node.js-22-LTS-Version)
 - npm aus der Node.js-Installation
 - Für `better-sqlite3` auf ARM-Systemen gegebenenfalls `python3`, `make` und einen C/C++-Compiler
+
+## Repository herunterladen
+
+```sh
+git clone https://github.com/devninja-sudo/ha-dash.git
+cd ha-dash
+```
+
+Mit GitHub CLI (z. B. für private Repositories): `gh repo clone devninja-sudo/ha-dash`.
 
 ## Lokal starten
 
@@ -67,7 +78,21 @@ Das Frontend-Build liegt unter `apps/web/dist` und wird vom Node-Backend auf dem
 
 Ohne `DATA_DIR` verwendet der Server in der Entwicklung immer `<Repository-Root>/data`, unabhängig vom Startarbeitsverzeichnis. Im Produktionsmodus ist der Standard `/var/lib/ha-dash`. Die Startausgabe meldet den aufgelösten absoluten SQLite-Pfad.
 
-Es sind keine Zugangsdaten enthalten. Der HA-Read-only-Client kann per Environment oder geschützter Token-Datei konfiguriert werden. Einzelheiten stehen in [Home Assistant](docs/HOME_ASSISTANT.md). Tokens dürfen niemals in Frontend-Bundles, Git oder Logs gelangen.
+Es sind keine Zugangsdaten enthalten. Der HA-Read-only-Client wird über den Dialog **Verbindungen**, per Environment oder geschützter Token-Datei konfiguriert. Einzelheiten stehen in [Home Assistant](docs/HOME_ASSISTANT.md). Tokens dürfen niemals in Frontend-Bundles, Git oder Logs gelangen.
+
+## Home Assistant und VictoriaMetrics verbinden
+
+Adressen und Zugangsdaten lassen sich direkt im Dashboard eintragen:
+
+![Dialog „Verbindungen“](docs/images/verbindungen.png)
+
+1. **Token in Home Assistant erzeugen:** Profil (unten links) → Reiter *Sicherheit* → *Langlebige Zugriffstokens* → *Token erstellen*. Das Token wird nur einmal angezeigt.
+2. Im Dashboard links unten **Verbindungen** öffnen, Adresse (z. B. `http://homeassistant.local:8123`) und Token eintragen. Für Verlaufsdiagramme zusätzlich die VictoriaMetrics-Adresse (z. B. `http://victoriametrics.local:8428`) und nur falls nötig ein Bearer-Token.
+3. **Speichern**. Die Verbindung wird sofort neu aufgebaut; der Status steht neben der Überschrift. Ein Neustart ist nicht nötig.
+
+Die Werte liegen serverseitig in `DATA_DIR/connections.json` (Modus `0600`, nicht in SQLite, nicht in Git). Gespeicherte Token werden nie wieder angezeigt; leere Tokenfelder behalten das gespeicherte Token. UI-Werte haben Vorrang vor den Umgebungsvariablen unten; **Gespeicherte Verbindung entfernen** stellt die Umgebungswerte wieder her. Die lokale SQLite-Datenbank für Dashboards braucht keine Einrichtung (`DATA_DIR`).
+
+Alternativ (z. B. für Automatisierung) lassen sich weiterhin `HA_WEBSOCKET_URL`, `HA_ACCESS_TOKEN`/`HA_TOKEN_FILE`, `VM_URL` und `VM_BEARER_TOKEN` setzen, siehe [Home Assistant](docs/HOME_ASSISTANT.md) und [VictoriaMetrics](docs/VICTORIAMETRICS.md). `VM_URL` darf keine Zugangsdaten, Query oder Fragment enthalten.
 
 ## Dashboard einrichten
 

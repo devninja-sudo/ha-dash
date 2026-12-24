@@ -147,6 +147,7 @@ textarea { resize: vertical; }
 .size-field { margin-top: 14px; max-width: 360px; }
 .add-widget { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin-top: 22px; }
 .add-widget label { min-width: 220px; }
+.dialog-note { margin: 18px 0 0; color: #b1c2b7; font-size: .9rem; line-height: 1.5; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
 @media (max-width: 1200px) {
   .span-compact { grid-column: span 12; }

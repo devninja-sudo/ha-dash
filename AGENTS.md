@@ -66,7 +66,7 @@ Vor Übergabe alle vier Befehle ausführen, sofern die Änderung nicht ausschlie
 
 ## Home-Assistant Read-only-Integration
 
-- HA-Zugangsdaten werden ausschließlich aus `HA_ACCESS_TOKEN`/`HA_TOKEN` oder einer geschützten `HA_TOKEN_FILE` geladen. Keine HA-Tokens in SQLite, Frontend oder API-Nachrichten.
+- HA-Zugangsdaten werden aus `HA_ACCESS_TOKEN`/`HA_TOKEN`, einer geschützten `HA_TOKEN_FILE` oder der über die UI gepflegten Datei `DATA_DIR/connections.json` (Modus `0600`) geladen. Keine HA-Tokens in SQLite, Frontend, API-Antworten oder WebSocket-Nachrichten; die UI darf Tokens nur schreiben, nie lesen.
 - Der HA-Client bleibt ein eigenständiges Backendmodul mit Verbindungszustand, Reconnect und geordnetem Shutdown. Keine React-Komponente darf direkt mit HA kommunizieren.
 - Zustände werden zentral im In-Memory-Store gehalten. Ein neuer Snapshot ersetzt alle alten Zustände; inkrementelle Events ändern nur ihre Entität.
 - `unknown` und `unavailable` bleiben gültige Entitätszustände. `new_state: null` bedeutet Entfernung der Entität.

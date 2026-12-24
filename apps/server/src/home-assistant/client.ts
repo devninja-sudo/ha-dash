@@ -66,7 +66,7 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
   private readonly statusListeners = new Set<(status: HomeAssistantStatus) => void>();
 
   constructor(
-    private readonly config: HomeAssistantServerConfig,
+    private config: HomeAssistantServerConfig,
     private readonly store: HomeAssistantStateStore,
   ) {}
 
@@ -114,6 +114,14 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
     this.connect();
   }
 
+  reconfigure(config: HomeAssistantServerConfig): void {
+    this.close();
+    this.config = config;
+    this.reconnectAttempt = 0;
+    this.store.replaceSnapshot([]);
+    this.start();
+  }
+
   close(): void {
     this.stopped = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
@@ -154,16 +162,18 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
       this.socket?.terminate();
     }, this.config.connectionTimeoutMs);
 
-    this.socket.once("open", () => {
+    const socket = this.socket;
+    socket.once("open", () => {
+      if (this.socket !== socket) return;
       this.setStatus({ status: "authenticating" });
     });
 
-    const socket = this.socket;
     socket.on("message", (raw: RawData) => {
       this.handleMessage(socket, raw);
     });
 
-    this.socket.once("close", () => {
+    socket.once("close", () => {
+      if (this.socket !== socket) return;
       if (this.connectionTimer) clearTimeout(this.connectionTimer);
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.authenticated = false;
@@ -177,7 +187,7 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
       this.scheduleReconnect();
     });
 
-    this.socket.once("error", () => {
+    socket.once("error", () => {
       // Close handling owns reconnection and status reporting.
     });
   }

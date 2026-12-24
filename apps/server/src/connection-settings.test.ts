@@ -1,0 +1,70 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { loadConfig } from "./config.js";
+import { ConnectionSettings, ConnectionSettingsError } from "./connection-settings.js";
+import { openDatabase } from "./database.js";
+import { createApplication, listen } from "./server.js";
+
+test("stores UI connection settings privately and never exposes secrets", () => {
+  const directory = mkdtempSync(join(tmpdir(), "ha-dash-connections-"));
+  try {
+    const config = loadConfig({ DATA_DIR: directory, VM_URL: "http://env-vm:8428" });
+    const settings = new ConnectionSettings(config);
+    assert.equal(settings.describe().victoriaMetrics.source, "env");
+
+    assert.throws(() => settings.update({ homeAssistant: { url: "http://ha.local:8123" } }), ConnectionSettingsError);
+    settings.update({ homeAssistant: { url: "http://ha.local:8123", token: "secret-token" } });
+    assert.equal(settings.homeAssistantConfig().url, "ws://ha.local:8123/");
+    assert.equal(settings.homeAssistantConfig().token, "secret-token");
+    assert.doesNotMatch(JSON.stringify(settings.describe()), /secret-token/);
+    assert.equal(statSync(join(directory, "connections.json")).mode & 0o777, 0o600);
+
+    // The token is kept when only the same URL is resubmitted.
+    settings.update({ homeAssistant: { url: "http://ha.local:8123" } });
+    assert.equal(settings.homeAssistantConfig().token, "secret-token");
+    assert.throws(() => settings.update({ homeAssistant: { url: "http://other.local:8123" } }), ConnectionSettingsError);
+    assert.throws(() => settings.update({ victoriaMetrics: { url: "http://user:pw@vm:8428" } }), ConnectionSettingsError);
+
+    settings.update({ victoriaMetrics: { url: "http://vm.local:8428/", bearerToken: "vm-secret" } });
+    assert.equal(settings.victoriaMetricsConfig().url, "http://vm.local:8428");
+    assert.equal(new ConnectionSettings(config).victoriaMetricsConfig().bearerToken, "vm-secret");
+
+    settings.update({ victoriaMetrics: null });
+    assert.equal(settings.victoriaMetricsConfig().url, "http://env-vm:8428");
+    assert.match(readFileSync(join(directory, "connections.json"), "utf8"), /secret-token/);
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
+test("connections API validates input and rejects cross-origin writes", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "ha-dash-connections-api-"));
+  const config = { ...loadConfig({ DATA_DIR: directory, HOST: "127.0.0.1" }), port: 0 };
+  const application = createApplication(openDatabase(directory), join(directory, "web"), {
+    connectionSettings: new ConnectionSettings(config),
+  });
+  try {
+    await listen(application.httpServer, config);
+    const address = application.httpServer.address();
+    assert.ok(address && typeof address !== "string");
+    const url = `http://127.0.0.1:${address.port}/api/connections`;
+    const headers = { "content-type": "application/json" };
+
+    const saved = await fetch(url, { method: "PUT", headers, body: JSON.stringify({ victoriaMetrics: { url: "http://vm.local:8428", bearerToken: "abc" } }) });
+    assert.equal(saved.status, 200);
+    const body = await saved.text();
+    assert.doesNotMatch(body, /abc/);
+    assert.equal(JSON.parse(body).victoriaMetrics.tokenSet, true);
+
+    assert.equal((await fetch(url, { method: "PUT", headers, body: JSON.stringify({ homeAssistant: { url: "ftp://x", token: "t" } }) })).status, 400);
+    assert.equal((await fetch(url, { method: "PUT", headers, body: "not json" })).status, 400);
+    assert.equal((await fetch(url, { method: "PUT", headers: { ...headers, origin: "http://evil.example" }, body: "{}" })).status, 403);
+    assert.equal((await fetch(url, { method: "PUT", headers: { "content-type": "text/plain" }, body: "{}" })).status, 403);
+  } finally {
+    await application.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

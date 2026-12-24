@@ -56,6 +56,8 @@ HA-Dienste oder Schaltbefehle aufgerufen.
 
 ## Serverkonfiguration
 
+Die Verbindung kann im Dashboard unter **Verbindungen** eingetragen werden; sie wird in `DATA_DIR/connections.json` (`0600`) gespeichert, vom API nie zurückgegeben und überschreibt die Umgebungsvariablen. Die Variablen bleiben als Alternative bestehen.
+
 | Variable | Standard | Bedeutung |
 | --- | --- | --- |
 | `HA_WEBSOCKET_URL` | nicht gesetzt | HA-URL; `http(s)://` wird in `ws(s)://` konvertiert |

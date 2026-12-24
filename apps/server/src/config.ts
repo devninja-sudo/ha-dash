@@ -66,7 +66,7 @@ function readHomeAssistantToken(environment: NodeJS.ProcessEnv, tokenFile: strin
   return token;
 }
 
-function normalizeHomeAssistantUrl(value: string | undefined): string | undefined {
+export function normalizeHomeAssistantUrl(value: string | undefined): string | undefined {
   if (!value?.trim()) return undefined;
   const url = new URL(value.trim());
   if (url.protocol === "http:") url.protocol = "ws:";
@@ -75,6 +75,15 @@ function normalizeHomeAssistantUrl(value: string | undefined): string | undefine
     throw new Error("HA_WEBSOCKET_URL must use ws:// or wss://");
   }
   return url.toString();
+}
+
+export function normalizeVictoriaMetricsUrl(value: string | undefined): string | undefined {
+  if (!value?.trim()) return undefined;
+  const url = new URL(value.trim());
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error("VM_URL must be an HTTP(S) base URL without credentials, query, or fragment");
+  }
+  return url.toString().replace(/\/+$/, "");
 }
 
 export function findRepositoryRoot(startDirectory: string = process.cwd(), fallbackDirectory?: string): string {
@@ -156,14 +165,7 @@ export function loadConfig(
     throw new Error("Home Assistant URL and access token must both be configured");
   }
 
-  let victoriaMetricsUrl: string | undefined;
-  if (environment.VM_URL?.trim()) {
-    const url = new URL(environment.VM_URL.trim());
-    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
-      throw new Error("VM_URL must be an HTTP(S) base URL without credentials, query, or fragment");
-    }
-    victoriaMetricsUrl = url.toString().replace(/\/+$/, "");
-  }
+  const victoriaMetricsUrl = normalizeVictoriaMetricsUrl(environment.VM_URL);
   const vmToken = environment.VM_BEARER_TOKEN?.trim() || undefined;
   if (vmToken && !victoriaMetricsUrl) throw new Error("VM_BEARER_TOKEN requires VM_URL");
 

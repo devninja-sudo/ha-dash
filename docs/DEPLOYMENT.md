@@ -53,6 +53,24 @@ Danach das Installationskommando aus dem geklonten Verzeichnis ausführen. Der P
 
 Das Installationsskript versucht Raspberry Pi OS Desktop-Autologin (`raspi-config ... B4`) einzuschalten. Falls dies auf dem installierten Desktop nicht gelingt, Autologin für `KIOSK_USER` in `raspi-config` aktivieren. Die Desktop-Sitzung startet danach über `~/.config/autostart/ha-dash-kiosk.desktop`.
 
+## Touchscreen-Treiber
+
+Das Installationsskript installiert **keinen** Touchtreiber und braucht normalerweise auch keinen. Raspberry Pi OS (Desktop) bringt Kernel-Treiber und libinput bereits mit; Chromium nutzt Touch ohne weitere Einstellungen:
+
+- **Offizielles Raspberry-Pi-Touch-Display (DSI):** wird automatisch erkannt.
+- **HDMI-Display mit USB-Touch** (üblich bei 7"–15"-Displays): USB-HID-Touch funktioniert sofort; USB-Kabel zusätzlich zu HDMI anschließen.
+- **Displays mit eigenem Treiber** (z. B. manche DSI-/SPI-Modelle von Waveshare): Herstellerangabe beachten, meist ein Eintrag in `/boot/firmware/config.txt` (`dtoverlay=...`) oder Treiberskript.
+
+Prüfen, ob Touch erkannt wird: `sudo apt install evtest && sudo evtest` zeigt ein Touch-Gerät, dessen Berührungen Ereignisse erzeugen. Verschobene Berührungspunkte bei gedrehtem Bildschirm lassen sich in der Desktop-Anzeigeeinstellung bzw. per Kalibrierung des Herstellers beheben.
+
+## Home Assistant und VictoriaMetrics eintragen
+
+Der Installer legt `/etc/ha-dash/ha-dash.env` ohne Zugangsdaten an. Adressen und Tokens werden nach der Installation im laufenden Dashboard unter **Verbindungen** (Seitenleiste links unten) eingetragen; ein Neustart ist nicht nötig. Das HA-Token erzeugst du in Home Assistant unter Profil → Sicherheit → Langlebige Zugriffstokens.
+
+Gespeichert werden die Werte in `/var/lib/ha-dash/connections.json` (`0600`, Besitzer `ha-dash`). Sie überstehen Updates und liegen nicht in SQLite. UI-Werte überschreiben gleichnamige Werte aus `/etc/ha-dash/ha-dash.env`. Statusmeldungen: `journalctl -u ha-dash.service -f`.
+
+Die Alternative per Datei bleibt möglich: `HA_WEBSOCKET_URL` und `VM_URL` in `ha-dash.env` sowie das HA-Token in `/etc/ha-dash/ha-token` (`0600`), danach `sudo systemctl restart ha-dash.service`.
+
 ## Installationspfade und Dienst
 
 | Pfad | Inhalt | Besitzer |
@@ -65,6 +83,7 @@ Das Installationsskript versucht Raspberry Pi OS Desktop-Autologin (`raspi-confi
 | `/var/backups/ha-dash` | Datenbank- und Konfigurationssicherungen | root |
 | `/etc/ha-dash/ha-dash.env` | Host, Port, `DATA_DIR`, `WEB_ROOT` | root, Gruppe `ha-dash`, Modus `0640` |
 | `/etc/ha-dash/update.conf` | Repository und Updatekanal | root, Modus `0600` |
+| `/var/lib/ha-dash/connections.json` | Über das UI gespeicherte HA-/VictoriaMetrics-Verbindung | `ha-dash`, Modus `0600` |
 | `/etc/ha-dash/github-token` | Optionaler PAT für private Repositories | root, Modus `0600` |
 
 `DATA_DIR=/var/lib/ha-dash` liegt unabhängig vom Programmverzeichnis. Der Updater arbeitet ausschließlich in `/opt/ha-dash/{staging,versions}` und `/var/backups/ha-dash`. `npm ci` und Build-Skripte aus dem Repository laufen als `ha-dash-build`, der keinen Zugriff auf die Daten des Dienstkontos hat. Der root-Updater wechselt nur nach erfolgreichem Build auf die fertige, root-owned Version. Er aktualisiert oder löscht keine Nutzerdaten. Der Dienst läuft als unprivilegierter Benutzer `ha-dash`, hat ein read-only Programmverzeichnis und darf nur in `/var/lib/ha-dash` schreiben.
