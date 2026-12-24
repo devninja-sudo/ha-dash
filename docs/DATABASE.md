@@ -19,13 +19,18 @@ Für ältere Datenbanken mit `user_version = 1`, aber noch ohne `schema_migratio
 | `layout_json` | `TEXT NOT NULL`, Standard `[]` | versionierte Widgetkonfiguration als JSON |
 | `created_at`, `updated_at` | `TEXT NOT NULL` | SQLite-Zeitstempel |
 
-Die aktuelle UI speichert ihre einzelne Standardkonfiguration unter der ID `default`.
+Die UI speichert jedes Dashboard in einer eigenen Zeile; das Standarddashboard
+hat die ID `default` und kann nicht gelöscht werden.
 Lesen und Schreiben laufen über validierte WebSocket-Nachrichten; das gemeinsame
 Zod-Schema liegt in `shared/dashboard.ts`. Das Datenbankschema bleibt dabei
-unabhängig von der Anwendungskonfigurationsversion (`version: 2`). Mehrere
-Dashboards sowie frei positionierbare Widgets sind noch nicht implementiert.
-Das Speichern prüft transaktional die vom Client gelesene Inhaltsrevision;
+unabhängig von der Anwendungskonfigurationsversion (`version: 2`). Widgets
+können optionale ganzzahlige `layout`-Koordinaten `x`, `y`, `w`, `h` im
+24×16-Raster enthalten. Alte Konfigurationen ohne diese Felder bleiben gültig
+und werden erst beim expliziten Speichern ergänzt; eine Datenbankmigration ist
+nicht erforderlich. Grenzen und Überschneidungen werden beim Speichern validiert.
+Speichern und Löschen prüfen transaktional eine Revision aus Name und Inhalt;
 veraltete Bearbeitungen werden abgelehnt statt andere Änderungen zu überschreiben.
+Gelöscht wird ausschließlich nach expliziter Bestätigung in der Oberfläche.
 
 ### `app_settings`
 

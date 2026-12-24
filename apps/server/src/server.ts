@@ -38,8 +38,8 @@ const MIME_TYPES: Record<string, string> = {
   ".webp": "image/webp",
 };
 
-function dashboardRevision(layout: string): string {
-  return createHash("sha256").update(layout).digest("hex");
+function dashboardRevision(layout: string, name: string): string {
+  return createHash("sha256").update(JSON.stringify([name, layout])).digest("hex");
 }
 
 function serveFrontend(webDirectory: string, requestPath: string, response: import("node:http").ServerResponse): void {
@@ -311,6 +311,8 @@ export function createApplication(
             "system.snapshot.request",
             "dashboard.config.request",
             "dashboard.config.save",
+            "dashboard.list.request",
+            "dashboard.delete",
             "metrics.request",
             "metrics.cancel",
           ].includes(rawObject.type);
@@ -337,11 +339,42 @@ export function createApplication(
         return;
       }
 
+      if (parsed.data.type === "dashboard.list.request") {
+        try {
+          const rows = database.prepare(
+            "SELECT id, name FROM dashboards ORDER BY CASE WHEN id = 'default' THEN 0 ELSE 1 END, created_at, id LIMIT 20",
+          ).all() as { id: string; name: string }[];
+          if (!rows.some((row) => row.id === "default")) {
+            if (rows.length >= 20) rows.pop();
+            rows.unshift({ id: "default", name: "Übersicht" });
+          }
+          sendServerMessage(webSocket, {
+            type: "dashboard.list", protocolVersion: PROTOCOL_VERSION,
+            requestId: parsed.data.requestId, dashboards: rows, sequence: 0,
+          });
+        } catch {
+          console.error("Failed to load dashboard list");
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId: parsed.data.requestId,
+            code: "INTERNAL_ERROR", message: "Dashboard list unavailable", retryable: false, sequence: 0,
+          });
+        }
+        return;
+      }
+
       if (parsed.data.type === "dashboard.config.request") {
         try {
+          const dashboardId = parsed.data.dashboardId ?? "default";
           const row = database.prepare(
-            "SELECT layout_json, updated_at FROM dashboards WHERE id = ?",
-          ).get("default") as { layout_json: string; updated_at: string } | undefined;
+            "SELECT name, layout_json, updated_at FROM dashboards WHERE id = ?",
+          ).get(dashboardId) as { name: string; layout_json: string; updated_at: string } | undefined;
+          if (!row && dashboardId !== "default") {
+            sendServerMessage(webSocket, {
+              type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId: parsed.data.requestId,
+              code: "INVALID_MESSAGE", message: "Dashboard not found", retryable: false, sequence: 0,
+            });
+            return;
+          }
           const config = row
             ? dashboardConfigSchema.parse(JSON.parse(row.layout_json))
             : null;
@@ -349,8 +382,10 @@ export function createApplication(
             type: "dashboard.config",
             protocolVersion: PROTOCOL_VERSION,
             requestId: parsed.data.requestId,
+            dashboardId,
+            name: row?.name ?? "Übersicht",
             config,
-            revision: row ? dashboardRevision(row.layout_json) : null,
+            revision: row ? dashboardRevision(row.layout_json, row.name) : null,
             updatedAt: row?.updated_at ?? null,
             sequence: 0,
           });
@@ -373,21 +408,30 @@ export function createApplication(
         try {
           const config = dashboardConfigSchema.parse(parsed.data.config);
           const expectedRevision = parsed.data.expectedRevision;
+          const dashboardId = parsed.data.dashboardId ?? "default";
+          const name = parsed.data.name;
           const saveDashboard = database.transaction((layoutJson: string) => {
             const current = database.prepare(
-              "SELECT layout_json FROM dashboards WHERE id = ?",
-            ).get("default") as { layout_json: string } | undefined;
-            const revision = current ? dashboardRevision(current.layout_json) : null;
-            if (revision !== expectedRevision) return false;
+              "SELECT layout_json, name FROM dashboards WHERE id = ?",
+            ).get(dashboardId) as { layout_json: string; name: string } | undefined;
+            const revision = current ? dashboardRevision(current.layout_json, current.name) : null;
+            if (revision !== expectedRevision) return null;
+            if (!current && dashboardId !== "default") {
+              const count = database.prepare("SELECT COUNT(*) AS count FROM dashboards WHERE id != 'default'").get() as { count: number };
+              if (count.count >= 19) return null;
+            }
+            const savedName = name ?? current?.name ?? "Übersicht";
             database.prepare(`INSERT INTO dashboards (id, name, layout_json)
-              VALUES ('default', 'Übersicht', ?)
+              VALUES (?, ?, ?)
               ON CONFLICT(id) DO UPDATE SET
                 layout_json = excluded.layout_json,
-                updated_at = CURRENT_TIMESTAMP`).run(layoutJson);
-            return true;
+                name = excluded.name,
+                updated_at = CURRENT_TIMESTAMP`).run(dashboardId, savedName, layoutJson);
+            return savedName;
           });
           const layoutJson = JSON.stringify(config);
-          if (!saveDashboard(layoutJson)) {
+          const savedName = saveDashboard(layoutJson);
+          if (!savedName) {
             sendServerMessage(webSocket, {
               type: "system.error", protocolVersion: PROTOCOL_VERSION,
               requestId: parsed.data.requestId, code: "DASHBOARD_CONFLICT",
@@ -397,14 +441,16 @@ export function createApplication(
           }
           const row = database.prepare(
             "SELECT updated_at FROM dashboards WHERE id = ?",
-          ).get("default") as { updated_at: string } | undefined;
+          ).get(dashboardId) as { updated_at: string } | undefined;
           if (!row) throw new Error("Persisted dashboard row was not found");
           sendServerMessage(webSocket, {
             type: "dashboard.saved",
             protocolVersion: PROTOCOL_VERSION,
             requestId: parsed.data.requestId,
+            dashboardId,
+            name: savedName,
             config,
-            revision: dashboardRevision(layoutJson),
+            revision: dashboardRevision(layoutJson, savedName),
             updatedAt: row.updated_at,
             sequence: 0,
           });
@@ -418,6 +464,36 @@ export function createApplication(
             message: "Dashboard configuration could not be saved",
             retryable: false,
             sequence: 0,
+          });
+        }
+        return;
+      }
+
+      if (parsed.data.type === "dashboard.delete") {
+        const { dashboardId, expectedRevision, requestId } = parsed.data;
+        try {
+          const remove = database.transaction(() => {
+            const row = database.prepare("SELECT name, layout_json FROM dashboards WHERE id = ?")
+              .get(dashboardId) as { name: string; layout_json: string } | undefined;
+            if (!row || dashboardRevision(row.layout_json, row.name) !== expectedRevision) return false;
+            database.prepare("DELETE FROM dashboards WHERE id = ?").run(dashboardId);
+            return true;
+          });
+          if (!remove()) {
+            sendServerMessage(webSocket, {
+              type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+              code: "DASHBOARD_CONFLICT", message: "Dashboard configuration changed", retryable: false, sequence: 0,
+            });
+          } else {
+            sendServerMessage(webSocket, {
+              type: "dashboard.deleted", protocolVersion: PROTOCOL_VERSION, requestId, dashboardId, sequence: 0,
+            });
+          }
+        } catch {
+          console.error("Failed to delete dashboard");
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: "INTERNAL_ERROR", message: "Dashboard could not be deleted", retryable: false, sequence: 0,
           });
         }
         return;

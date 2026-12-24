@@ -4,7 +4,7 @@
 
 Das Projekt enthält ein React-Frontend, einen Node.js-HTTP-/WebSocket-Server, ein gemeinsames Nachrichtenprotokoll und eine initialisierte SQLite-Datei. Im Produktionsbetrieb liefert derselbe Node-HTTP-Server die gebauten Frontenddateien, den Backend-Healthcheck (`GET /api/health`) und `/ws` aus. systemd-, Chromium-Kiosk- und Update-Deployment-Dateien sind unter `deploy/` und `scripts/` vorhanden.
 
-Read-only-Home-Assistant-Verbindung, die persistente Konfiguration eines Dashboards und die serverseitige VictoriaMetrics-Read-only-Integration sind implementiert. Das Frontend zeigt ein konfigurierbares Touch-Raster mit Energiefluss, historischen ECharts-Zeitreihen, HA-Entitäten, Text und Uhren. Noch nicht implementiert sind HA-Dienstaufrufe, mehrere Dashboards, frei positionierbare Widgets und Benutzeranmeldung.
+Read-only-Home-Assistant-Verbindung, mehrere persistente Dashboards und die serverseitige VictoriaMetrics-Read-only-Integration sind implementiert. Das Frontend zeigt ein konfigurierbares Touch-Raster mit Energiefluss, historischen ECharts-Zeitreihen, HA-Entitäten, Text und Uhren. HA-Dienstaufrufe sind nicht implementiert. Eine Benutzeranmeldung ist für den lokalen Kiosk nicht vorgesehen.
 
 ## Bausteine
 
@@ -48,11 +48,14 @@ keine deklarierten Engine- oder React-Peer-Einschränkungen, keine nativen
 Laufzeitmodule, rund 60 MB Paketgröße entpackt. Rendering, Speicherbedarf und Touch auf
 dem Pi bleiben auf realer Hardware zu messen.
 
-Ein 24-Spalten-CSS-Raster bietet drei Widgetgrößen und passt die Spans für
-kleinere Viewports an. Die validierte V2-Konfiguration unterstützt bis zu zwölf
-Widgets mit stabilen IDs, Reihenfolge und HA-IDs beziehungsweise PromQL. Das
+Ein festes 24×16-CSS-Raster verwendet Pointer Events für Touch und Maus sowie
+Pfeiltasten für Tastaturbedienung. Widgets benötigen mindestens 4×2 Zellen;
+Kollisionen werden abgelehnt. Auf schmalen Viewports werden sie im Lesemodus
+untereinander dargestellt, im Bearbeitungsmodus ist das Raster horizontal
+scrollbar. Die validierte V2-Konfiguration unterstützt bis zu zwölf
+Widgets mit stabilen IDs, optionalen Rasterkoordinaten und HA-IDs beziehungsweise PromQL. Das
 gemeinsame Zod-Schema liegt in `shared/dashboard.ts`; das Frontend lädt und
-speichert die Standardkonfiguration über WebSocket in der SQLite-Tabelle
+speichert Dashboardkonfigurationen über WebSocket in der SQLite-Tabelle
 `dashboards`. Eine vorhandene Browser-V1/V2-Konfiguration wird nur bei einer
 noch leeren Serverkonfiguration angezeigt und erst beim Speichern übernommen;
 die Browserkopie bleibt erhalten. Eine Inhaltsrevision verhindert, dass ein
@@ -60,8 +63,12 @@ veralteter Client oder ein konkurrierender Erstimport Daten überschreibt.
 Diagramme unterstützen einstellbare Zeiträume, Intervalle, Farben, Linienbreite,
 Legende und Achsengrenzen. Bei neuen Daten wird die ECharts-Instanz aktualisiert,
 statt sie für jede Antwort neu zu erstellen.
-Ein Drag-and-drop-Editor, freie Größenänderung und mehrere Dashboards sind noch
-nicht implementiert. React Grid Layout wird daher nicht benötigt.
+Alte Konfigurationen ohne Koordinaten werden nur im Speicher automatisch
+platziert und erst durch explizites Speichern geändert. Bearbeitungen bleiben
+bis zum Speichern ein lokaler Entwurf; Wechsel und Verwaltung anderer
+Dashboards sind bei Änderungen gesperrt. Die gemeinsamen Rasterregeln validieren
+Grenzen und Überschneidungen auch serverseitig. CSS Grid und Pointer Events
+vermeiden eine zusätzliche Layout-Bibliothek.
 
 ### Verbindungs- und Vertrauensmodell
 
@@ -83,7 +90,7 @@ SQLite-Migrationen liegen als nummerierte SQL-Dateien in `apps/server/migrations
 
 Gemeinsame Zod-Schemas in `shared/protocol.ts` validieren Nachrichten zur Laufzeit. TypeScript-Typen werden daraus abgeleitet. Das Protokoll steht auf Version 1, verwendet Request-IDs für Ping, Snapshot-, Dashboard- und Metrikanfragen, Sequenznummern für Servernachrichten und strukturierte Fehlercodes. Eingehende Nutzlasten sind auf 64 KiB begrenzt; Dashboardkonfigurationen zusätzlich auf 48 KiB und Metrikantworten auf das konfigurierte Größenlimit.
 
-Die Basis für Snapshot-/Resync befindet sich in `system.snapshot.request`, `ha.snapshot` und `ha.state_changed`. `dashboard.config.request`, `dashboard.config.save`, `dashboard.config` und `dashboard.saved` verwalten die validierte Standardkonfiguration persistent in SQLite. Die HA-Datenquelle liefert Snapshot-ID, Cursor und Sequenz. `metrics.request`, `metrics.cancel`, `metrics.result` und `metrics.status` stellen die Read-only-Metrikabfragen bereit. Sequenzen werden pro WebSocket-Verbindung vergeben.
+Die Basis für Snapshot-/Resync befindet sich in `system.snapshot.request`, `ha.snapshot` und `ha.state_changed`. `dashboard.list.request`, `dashboard.config.request`, `dashboard.config.save` und `dashboard.delete` verwalten bis zu 20 Dashboardkonfigurationen persistent in SQLite; Schreib- und Löschvorgänge prüfen die Inhaltsrevision. Die HA-Datenquelle liefert Snapshot-ID, Cursor und Sequenz. `metrics.request`, `metrics.cancel`, `metrics.result` und `metrics.status` stellen die Read-only-Metrikabfragen bereit. Sequenzen werden pro WebSocket-Verbindung vergeben.
 
 Der VictoriaMetrics-Client nutzt ausschließlich die dokumentierten Lese-Endpunkte, begrenzt Zeiträume, Anfragen, Antworten und Parallelität und hält vollständige Serien mit Labels in einem persistenten SQLite-Cache. Konfiguration, Grenzen und Offline-Verhalten stehen in `docs/VICTORIAMETRICS.md`.
 
@@ -99,7 +106,7 @@ Das HA-Access-Token ist nur in der Serverkonfiguration. Es wird nicht an Zod-Ser
 
 1. Home Assistant: bestehende Read-only-WebSocket-Abfrage; spätere REST-Ergänzungen und kontrollierte Dienstaufrufe.
 2. VictoriaMetrics: bestehender HTTP-Client für Instant-, Range- und Erkundungsabfragen mit SQLite-Cache.
-3. Dashboard-Ausbau: mehrere unabhängige Dashboards, variable Widgetpositionen und Touch-basiertes Verschieben/Größenändern.
+3. Dashboard-Ausbau: zusätzliche Widgettypen und Layout-Bedienkomfort.
 4. Produktive UI: Widget-Registry und vollständiger Touch-Editor; Deployment-Basis ist bereits umgesetzt.
 
 ## Raspberry-Pi-Deployment

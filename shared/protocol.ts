@@ -60,10 +60,20 @@ export const snapshotRequestSchema = z.object({
   sinceSequence: sequenceSchema.optional(),
 }).strict();
 
+const dashboardIdSchema = z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/);
+const dashboardNameSchema = z.string().trim().min(1).max(80);
+const dashboardSummarySchema = z.object({ id: dashboardIdSchema, name: dashboardNameSchema }).strict();
+export const dashboardListRequestSchema = z.object({
+  type: z.literal("dashboard.list.request"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+}).strict();
+
 export const dashboardConfigRequestSchema = z.object({
   type: z.literal("dashboard.config.request"),
   protocolVersion: protocolVersionSchema,
   requestId: requestIdSchema,
+  dashboardId: dashboardIdSchema.optional(),
 }).strict();
 
 export const dashboardConfigSaveSchema = z.object({
@@ -72,6 +82,16 @@ export const dashboardConfigSaveSchema = z.object({
   requestId: requestIdSchema,
   config: dashboardConfigSchema,
   expectedRevision: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
+  dashboardId: dashboardIdSchema.optional(),
+  name: dashboardNameSchema.optional(),
+}).strict();
+
+export const dashboardDeleteSchema = z.object({
+  type: z.literal("dashboard.delete"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  dashboardId: dashboardIdSchema.refine((value) => value !== "default"),
+  expectedRevision: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 
 const metricExpressionSchema = z.string().min(1).max(8192).refine(
@@ -102,8 +122,10 @@ export const metricsCancelSchema = z.object({
 export const clientMessageSchema = z.discriminatedUnion("type", [
   clientPingSchema,
   snapshotRequestSchema,
+  dashboardListRequestSchema,
   dashboardConfigRequestSchema,
   dashboardConfigSaveSchema,
+  dashboardDeleteSchema,
   metricsRequestSchema,
   metricsCancelSchema,
 ]);
@@ -153,6 +175,8 @@ export const serverDashboardConfigSchema = z.object({
   type: z.literal("dashboard.config"),
   protocolVersion: protocolVersionSchema,
   requestId: requestIdSchema,
+  dashboardId: dashboardIdSchema,
+  name: dashboardNameSchema,
   config: dashboardConfigSchema.nullable(),
   revision: z.string().regex(/^[a-f0-9]{64}$/).nullable(),
   updatedAt: z.string().nullable(),
@@ -163,9 +187,27 @@ export const serverDashboardSavedSchema = z.object({
   type: z.literal("dashboard.saved"),
   protocolVersion: protocolVersionSchema,
   requestId: requestIdSchema,
+  dashboardId: dashboardIdSchema,
+  name: dashboardNameSchema,
   config: dashboardConfigSchema,
   revision: z.string().regex(/^[a-f0-9]{64}$/),
   updatedAt: z.string(),
+  sequence: sequenceSchema,
+}).strict();
+
+export const serverDashboardListSchema = z.object({
+  type: z.literal("dashboard.list"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  dashboards: z.array(dashboardSummarySchema).max(20),
+  sequence: sequenceSchema,
+}).strict();
+
+export const serverDashboardDeletedSchema = z.object({
+  type: z.literal("dashboard.deleted"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  dashboardId: dashboardIdSchema,
   sequence: sequenceSchema,
 }).strict();
 
@@ -227,6 +269,8 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   serverEventSchema,
   serverDashboardConfigSchema,
   serverDashboardSavedSchema,
+  serverDashboardListSchema,
+  serverDashboardDeletedSchema,
   serverHaStatusSchema,
   serverHaSnapshotSchema,
   serverHaStateChangedSchema,

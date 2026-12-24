@@ -1,6 +1,6 @@
 # ha-dash
 
-Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Ein Touch-Dashboard mit Energiefluss-, Verlaufs- und Entitätsansicht ist vorhanden; ein Dashboard-Editor und Schaltbefehle fehlen.
+Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Schaltbefehle fehlen.
 
 ## Architekturentscheidungen
 
@@ -8,7 +8,7 @@ Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als
 - **Vite, React und TypeScript:** schnelle Entwicklung und schlanker Produktions-Build. Vite 8 unterstützt Node.js 20.19+ bzw. 22.12+; für den Pi ist Node.js 22 LTS vorgesehen.
 - **Node.js-HTTP-Server und `ws`:** vermeidet ein zusätzliches Web-Framework für die wenigen Grundlagen-Endpunkte. Das Frontend nutzt die eingebaute Browser-WebSocket-API.
 - **SQLite über `better-sqlite3`:** synchroner Zugriff passt zu den kleinen lokalen Transaktionen und hält den Datenbank-Layer einfach. Das native Modul muss auf ARM ggf. auf dem Pi kompiliert werden; dafür sind Compiler-Werkzeuge erforderlich.
-- **ECharts und Raster:** ECharts 6.1.0 liefert Linien- und Balkendiagramme, modular und erst bei vorhandenen Messdaten geladen. Die reine JavaScript-Bibliothek hat keine React-Peer-Abhängigkeit; das Paket ist rund 60 MB groß. Das Raster verwendet CSS Grid; React Grid Layout wird ohne Editor nicht benötigt. Pi-CPU-/RAM- und Touch-Tests auf echter Hardware stehen aus.
+- **ECharts und Raster:** ECharts 6.1.0 liefert Linien- und Balkendiagramme, modular und erst bei vorhandenen Messdaten geladen. Die reine JavaScript-Bibliothek hat keine React-Peer-Abhängigkeit; das Paket ist rund 60 MB groß. Für das feste Raster reichen CSS Grid und Pointer Events ohne zusätzliche Abhängigkeit. Pi-CPU-/RAM- und Touch-Tests auf echter Hardware stehen aus.
 - **Persistente Daten getrennt vom Programm:** `DATA_DIR` zeigt auf den Datenordner; lokale `data/`-Dateien sind ignoriert. Für einen Systembetrieb ist `/var/lib/ha-dash` vorgesehen. Ein Softwareupdate darf diesen Ordner nicht ersetzen.
 
 Die genauen Architekturgrenzen und noch nicht implementierten Funktionen sind in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) beschrieben.
@@ -83,8 +83,18 @@ Legende und optionale Achsengrenzen konfiguriert werden. Eine PromQL-Abfrage
 kann mehrere Zeitreihen liefern. HA-Entitäten können aus der Liste ausgewählt
 oder als IDs eingegeben werden; sie werden ausschließlich lesend angezeigt.
 Bis zu zwölf Energiefluss-, Diagramm-, Entitäts-, Text- und Uhrwidgets lassen sich hinzufügen,
-entfernen, sortieren und jeweils in drei Rastergrößen darstellen. Das Raster ist
-auf 1920 × 1080 ausgelegt; umfangreiche Konfigurationen benötigen Bildlauf.
+und entfernen. Im Bearbeitungsmodus lassen sich Widgets an den Griffen mit
+Maus oder Touch in einem festen 24×16-Raster verschieben und skalieren;
+Pfeiltasten bedienen den jeweils fokussierten Griff. Widgets dürfen sich nicht
+überlappen. Kleine Widgets können intern scrollen. Auf schmalen Bildschirmen
+wird die Anzeige untereinander dargestellt; beim Bearbeiten ist das Raster
+horizontal scrollbar. Umfangreiche Konfigurationen benötigen Bildlauf.
+Über die obere Navigation können bis zu 20 Dashboards gewechselt werden. Im
+Bearbeitungsmodus lassen sich weitere Dashboards anlegen, umbenennen und nach
+Bestätigung löschen; das Standarddashboard bleibt erhalten. Widget- und Layoutänderungen
+werden zunächst als Entwurf gehalten und erst mit **Dashboard speichern** übernommen.
+Mit **Änderungen verwerfen** kann der Entwurf nach Bestätigung verworfen werden.
+Dashboardwechsel und Verwaltung sind bei ungespeicherten Änderungen gesperrt.
 
 Die Konfiguration wird lokal in SQLite auf dem Dashboard-Backend gespeichert,
 nicht in Git. Dadurch ist sie auf Clients verfügbar, die denselben Server
@@ -95,8 +105,7 @@ Konfigurationen werden gegen Überschreiben geschützt: bei einem Konflikt die
 eigenen Eingaben sichern und die Seite neu laden. Keine Zugangsdaten oder
 vertraulichen Werte in die PromQL-Konfiguration eintragen. Ohne konfigurierte
 Sensoren beziehungsweise erreichbare Datenquellen zeigt das Dashboard
-entsprechende Hinweise statt Beispielwerten. Ein visueller Layout-Editor,
-weitere Dashboard-Seiten und HA-Schaltbefehle sind noch nicht implementiert.
+entsprechende Hinweise statt Beispielwerten. HA-Schaltbefehle sind noch nicht implementiert.
 
 ## Verzeichnisstruktur
 

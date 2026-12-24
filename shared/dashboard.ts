@@ -1,8 +1,15 @@
 import { z } from "zod";
+import { canPlace, GRID_COLUMNS, GRID_ROWS, MIN_WIDGET_HEIGHT, MIN_WIDGET_WIDTH } from "./layout.js";
 
 const sizeSchema = z.enum(["compact", "half", "wide"]);
 const entityId = z.string().max(255);
-const common = { id: z.string().min(1).max(128), size: sizeSchema };
+const layoutSchema = z.object({
+  x: z.number().int().min(0).max(GRID_COLUMNS - MIN_WIDGET_WIDTH),
+  y: z.number().int().min(0).max(GRID_ROWS - MIN_WIDGET_HEIGHT),
+  w: z.number().int().min(MIN_WIDGET_WIDTH).max(GRID_COLUMNS),
+  h: z.number().int().min(MIN_WIDGET_HEIGHT).max(GRID_ROWS),
+}).strict();
+const common = { id: z.string().min(1).max(128), size: sizeSchema, layout: layoutSchema.optional() };
 
 const energyWidgetSchema = z.object({
   ...common,
@@ -71,6 +78,12 @@ export const dashboardConfigSchema = z.object({
 ).refine(
   (config) => new TextEncoder().encode(JSON.stringify(config)).byteLength <= 48 * 1024,
   "Dashboard-Konfiguration überschreitet 48 KiB",
+).refine(
+  (config) => {
+    const positions = config.widgets.flatMap((widget) => widget.layout ? [widget.layout] : []);
+    return positions.every((position, index) => canPlace(position, positions.slice(0, index)));
+  },
+  "Widgets müssen innerhalb des Rasters liegen und dürfen sich nicht überlappen",
 );
 
 export type DashboardConfig = z.infer<typeof dashboardConfigSchema>;

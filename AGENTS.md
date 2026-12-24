@@ -17,7 +17,7 @@ Diese Regeln gelten für alle Änderungen an diesem Repository.
 - SQLite-Migrationen liegen als nummerierte SQL-Dateien in `apps/server/migrations/`. Jede Änderung läuft transaktional und wird in `schema_migrations` sowie `PRAGMA user_version` verfolgt.
 - Das gemeinsame WebSocket-Protokoll wird mit Zod-Schemas in `shared/protocol.ts` validiert. Dashboardkonfigurationen verwenden das gemeinsame Schema in `shared/dashboard.ts`; Typen werden aus Schemas abgeleitet. Neue Nachrichten benötigen Request-ID, Fehlercode oder Sequenzregel entsprechend ihrem Zweck.
 - Bevor neue Pakete hinzugefügt werden: Wartungszustand, aktuelle Version, Node-/React-Kompatibilität, Peer-Abhängigkeiten und Raspberry-Pi-/ARM-Auswirkungen prüfen. Kleine und gezielte Abhängigkeiten bevorzugen.
-- ECharts ist die vorgesehene Diagrammbibliothek, React Grid Layout die vorgesehene Raster-Basis. Beide erst mit den zugehörigen Funktionen aufnehmen; die große ECharts-Paketgröße und Touch-Verhalten vorher prüfen.
+- ECharts ist die Diagrammbibliothek. Das feste Dashboardraster verwendet CSS Grid und Pointer Events ohne zusätzliche Layout-Abhängigkeit. Änderungen müssen Touch- und Tastaturbedienung, Rastervalidierung und alte Konfigurationen erhalten.
 - Keine Zugangsdaten, SQLite-Dateien, Cache-Dateien oder Laufzeitkonfigurationen in das Git-Repository aufnehmen.
 - Das primäre Ziel ist Linux ARM64. ARM32 wird nicht unterstützt. Native Pakete werden nur für ARM64 und x64 geprüft.
 

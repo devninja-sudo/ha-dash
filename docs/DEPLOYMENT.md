@@ -77,7 +77,13 @@ journalctl -u ha-dash.service -f
 curl http://127.0.0.1:3001/api/health
 ```
 
-Das Backend lauscht standardmäßig auf `0.0.0.0:3001`. Das Scaffold enthält noch keine Anmeldung; Port nur im vertrauenswürdigen Heimnetz erreichbar machen und nicht per Router ins Internet freigeben.
+Das Backend lauscht standardmäßig auf `0.0.0.0:3001` und hat keine Anmeldung.
+Für einen ausschließlich lokalen Kiosk `HOST=127.0.0.1` in der
+Backend-Umgebungskonfiguration setzen und den Dienst neu starten; dies
+beeinträchtigt ausgehende Verbindungen zu Home Assistant und VictoriaMetrics
+nicht. Bei Bindung an `0.0.0.0` ist das Dashboard einschließlich Bearbeitung
+im Netzwerk erreichbar: nur in einem vertrauenswürdigen Netz betreiben und den
+Port nicht ins Internet freigeben.
 
 ## Chromium-Kiosk
 

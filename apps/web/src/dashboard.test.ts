@@ -8,9 +8,49 @@ import { EntityWidget } from "./EntityWidget.js";
 import { InfoWidget } from "./InfoWidget.js";
 import { entityName, entityValue, formatPower, powerWatts, seriesName } from "./values.js";
 import type { Entity } from "./use-dashboard.js";
+import { canPlace, positionWidgets, updatePosition } from "../../../shared/layout.js";
 
 const entity = (state: string, attributes: Record<string, unknown> = {}): Entity => ({
   entityId: "sensor.room", state, attributes, lastChanged: "", lastUpdated: "", contextId: null,
+});
+
+test("places legacy widgets deterministically without changing the saved configuration", () => {
+  const legacy = { version: 2 as const, widgets: Array.from({ length: 12 }, (_, index) => newWidget("text", `w${index}`)) };
+  const original = JSON.stringify(legacy);
+  const positioned = positionWidgets(legacy);
+  assert.equal(JSON.stringify(legacy), original);
+  assert.deepEqual(positioned, positionWidgets(legacy));
+  assert.equal(positioned.widgets.length, 12);
+  const occupied: NonNullable<typeof positioned.widgets[number]["layout"]>[] = [];
+  for (const widget of positioned.widgets) {
+    assert.ok(widget.layout);
+    assert.ok(canPlace(widget.layout, occupied));
+    occupied.push(widget.layout);
+  }
+  assert.deepEqual(validateConfig(positioned), positioned);
+});
+
+test("rejects overlapping, out-of-bounds and undersized grid positions", () => {
+  const widget = newWidget("text", "one");
+  const first = { ...widget, layout: { x: 0, y: 0, w: 8, h: 4 } };
+  const second = { ...widget, id: "two", layout: { x: 8, y: 0, w: 8, h: 4 } };
+  const config = validateConfig({ version: 2, widgets: [first, second] });
+  assert.equal(updatePosition(config, "one", { x: 1, y: 0, w: 8, h: 4 }), undefined);
+  assert.equal(updatePosition(config, "one", { x: 22, y: 0, w: 4, h: 4 }), undefined);
+  assert.equal(updatePosition(config, "one", { x: 0, y: 0, w: 3, h: 4 }), undefined);
+  const moved = updatePosition(config, "one", { x: 0, y: 4, w: 12, h: 2 });
+  assert.ok(moved);
+  assert.deepEqual(moved.widgets[0]?.layout, { x: 0, y: 4, w: 12, h: 2 });
+  assert.deepEqual(config.widgets[0]?.layout, first.layout);
+  assert.throws(() => validateConfig({ version: 2, widgets: [first, { ...second, layout: first.layout }] }));
+  assert.throws(() => validateConfig({ version: 2, widgets: [{ ...first, layout: { x: 23, y: 0, w: 4, h: 2 } }] }));
+});
+
+test("keeps explicitly positioned widgets fixed when adding widgets and reports a full grid", () => {
+  const existing = { ...newWidget("text", "one"), layout: { x: 0, y: 0, w: 24, h: 16 } };
+  const config = validateConfig({ version: 2, widgets: [existing, newWidget("clock", "two")] });
+  assert.throws(() => positionWidgets(config), /Nicht genug Platz/);
+  assert.deepEqual(positionWidgets({ ...config, widgets: [existing] }).widgets[0]?.layout, existing.layout);
 });
 
 test("validates saved widget configuration and reports broken storage", () => {

@@ -30,7 +30,7 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
     try {
       const saved = validateConfig({ version: 2, widgets: widgets.map((widget) => {
         const text = (field: string) => value(widget, field).trim();
-        const common = { id: widget.id, type: widget.type, size: text("size") };
+        const common = { id: widget.id, type: widget.type, size: widget.size, ...(widget.layout ? { layout: widget.layout } : {}) };
         if (widget.type === "energy") return {
           ...common, solar: text("solar"), grid: text("grid"), home: text("home"), battery: text("battery"),
           batteryLevel: text("batteryLevel"), batteryPositive: text("batteryPositive"),
@@ -137,9 +137,6 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
           <label className="checkbox-field"><input type="checkbox" name={`${widget.id}.showDate`} defaultChecked={widget.showDate} />Datum anzeigen</label>
           <label className="checkbox-field"><input type="checkbox" name={`${widget.id}.showSeconds`} defaultChecked={widget.showSeconds} />Sekunden anzeigen</label>
         </>}
-        <label className="size-field">Widgetgröße<select name={`${widget.id}.size`} defaultValue={widget.size}>
-          <option value="compact">Kompakt</option><option value="half">Halb</option><option value="wide">Breit</option>
-        </select></label>
       </fieldset>)}
       <div className="add-widget">
         <label>Widgettyp<select value={newType} onChange={(event) => {
@@ -150,7 +147,7 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="dialog-actions"><button type="button" className="secondary-button" onClick={onClose}>Abbrechen</button>
-        <button type="submit" className="primary-button" disabled={saving}>{saving ? "Speichert …" : "Speichern"}</button></div>
+        <button type="submit" className="primary-button" disabled={saving}>{saving ? "Übernimmt …" : "Übernehmen"}</button></div>
     </form>
   </dialog>;
 }

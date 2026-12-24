@@ -12,7 +12,7 @@ type SeriesResult = Extract<MetricsResult, { kind: "series" }>;
 type RangeQuery = { expression: string; startMs: number; endMs: number; stepSeconds: number };
 type Pending = { resolve: (value: SeriesResult) => void; reject: (error: Error) => void; timer: number };
 type PendingDashboard = {
-  resolve: (value: DashboardConfig | null) => void;
+  resolve: (value: ServerMessage) => void;
   reject: (error: Error) => void;
   timer: number;
 };
@@ -26,59 +26,88 @@ export function useDashboard() {
   const [dashboardRevision, setDashboardRevision] = useState<string | null>(null);
   const [dashboardConfigLoaded, setDashboardConfigLoaded] = useState(false);
   const [dashboardConfigError, setDashboardConfigError] = useState<string | null>(null);
+  const [dashboards, setDashboards] = useState<{ id: string; name: string }[]>([]);
+  const [dashboardId, setDashboardId] = useState("default");
+  const dashboardIdRef = useRef("default");
   const socketRef = useRef<WebSocket | null>(null);
   const pendingRef = useRef(new Map<string, Pending>());
   const pendingDashboardRef = useRef(new Map<string, PendingDashboard>());
   const nextId = useRef(0);
 
-  const requestDashboardConfig = useCallback(() => {
+  const dashboardRequest = useCallback((message: Record<string, unknown>, prefix: string) => {
     const socket = socketRef.current;
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       return Promise.reject(new Error("Backend nicht verbunden"));
     }
-    const requestId = `dashboard-get-${++nextId.current}`;
-    return new Promise<DashboardConfig | null>((resolve, reject) => {
+    const requestId = `${prefix}-${++nextId.current}`;
+    return new Promise<ServerMessage>((resolve, reject) => {
       const timer = window.setTimeout(() => {
         pendingDashboardRef.current.delete(requestId);
-        reject(new Error("Zeitüberschreitung beim Laden des Dashboards"));
+        reject(new Error("Zeitüberschreitung bei der Dashboard-Anfrage"));
       }, 15_000);
       pendingDashboardRef.current.set(requestId, { resolve, reject, timer });
-      socket.send(JSON.stringify({
-        type: "dashboard.config.request",
-        protocolVersion: PROTOCOL_VERSION,
-        requestId,
-      }));
+      socket.send(JSON.stringify({ ...message, protocolVersion: PROTOCOL_VERSION, requestId }));
     });
   }, []);
 
+  const refreshDashboards = useCallback(async () => {
+    const response = await dashboardRequest({ type: "dashboard.list.request" }, "dashboard-list");
+    if (response.type !== "dashboard.list") throw new Error("Unerwartete Dashboard-Liste");
+    setDashboards(response.dashboards);
+  }, [dashboardRequest]);
+
+  const requestDashboardConfig = useCallback(async (id: string) => {
+    const response = await dashboardRequest({ type: "dashboard.config.request", dashboardId: id }, "dashboard-get");
+    if (response.type !== "dashboard.config") throw new Error("Unerwartete Dashboard-Antwort");
+    dashboardIdRef.current = id;
+    setDashboardId(id);
+    setDashboardConfig(response.config);
+    setDashboardRevision(response.revision);
+    setDashboardConfigLoaded(true);
+    setDashboardConfigError(null);
+  }, [dashboardRequest]);
+
   const saveDashboardConfig = useCallback((config: DashboardConfig, expectedRevision: string | null) => {
-    const socket = socketRef.current;
-    if (!socket || socket.readyState !== WebSocket.OPEN) {
-      return Promise.reject(new Error("Backend nicht verbunden"));
-    }
-    const requestId = `dashboard-save-${++nextId.current}`;
-    return new Promise<DashboardConfig>((resolve, reject) => {
-      const timer = window.setTimeout(() => {
-        pendingDashboardRef.current.delete(requestId);
-        reject(new Error("Zeitüberschreitung beim Speichern des Dashboards"));
-      }, 15_000);
-      pendingDashboardRef.current.set(requestId, {
-        resolve: (value) => {
-          if (value) resolve(value);
-          else reject(new Error("Backend returned no saved dashboard"));
-        },
-        reject,
-        timer,
-      });
-      socket.send(JSON.stringify({
-        type: "dashboard.config.save",
-        protocolVersion: PROTOCOL_VERSION,
-        requestId,
-        config,
-        expectedRevision,
-      }));
+    return dashboardRequest({
+      type: "dashboard.config.save", config, expectedRevision, dashboardId: dashboardIdRef.current,
+    }, "dashboard-save").then((response) => {
+      if (response.type !== "dashboard.saved") throw new Error("Unerwartete Dashboard-Antwort");
+      setDashboardConfig(response.config);
+      setDashboardRevision(response.revision);
+      return response.config;
     });
-  }, []);
+  }, [dashboardRequest]);
+
+  const createDashboard = useCallback(async (name: string) => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    const id = `dashboard-${Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+    const response = await dashboardRequest({
+      type: "dashboard.config.save", dashboardId: id, name, expectedRevision: null,
+      config: { version: 2, widgets: [] },
+    }, "dashboard-create");
+    if (response.type !== "dashboard.saved") throw new Error("Unerwartete Dashboard-Antwort");
+    await refreshDashboards();
+    await requestDashboardConfig(id);
+  }, [dashboardRequest, refreshDashboards, requestDashboardConfig]);
+
+  const renameDashboard = useCallback(async (name: string, config: DashboardConfig, expectedRevision: string | null) => {
+    const response = await dashboardRequest({
+      type: "dashboard.config.save", dashboardId: dashboardIdRef.current, name, config, expectedRevision,
+    }, "dashboard-rename");
+    if (response.type !== "dashboard.saved") throw new Error("Unerwartete Dashboard-Antwort");
+    setDashboardConfig(response.config);
+    setDashboardRevision(response.revision);
+    await refreshDashboards();
+  }, [dashboardRequest, refreshDashboards]);
+
+  const deleteDashboard = useCallback(async (id: string, revision: string) => {
+    const response = await dashboardRequest({
+      type: "dashboard.delete", dashboardId: id, expectedRevision: revision,
+    }, "dashboard-delete");
+    if (response.type !== "dashboard.deleted") throw new Error("Unerwartete Dashboard-Antwort");
+    await refreshDashboards();
+    await requestDashboardConfig("default");
+  }, [dashboardRequest, refreshDashboards, requestDashboardConfig]);
 
   const requestRange = useCallback((query: RangeQuery) => {
     const socket = socketRef.current;
@@ -142,7 +171,7 @@ export function useDashboard() {
         setConnection("connected");
         setDashboardConfigLoaded(false);
         retryDelay = 500;
-        void requestDashboardConfig().catch((error: unknown) => {
+        void Promise.all([requestDashboardConfig(dashboardIdRef.current), refreshDashboards()]).catch((error: unknown) => {
           if (!active) return;
           console.error("Dashboard-Konfiguration konnte nicht geladen werden", error);
           setDashboardConfigError("Dashboard-Konfiguration konnte nicht geladen werden");
@@ -172,16 +201,13 @@ export function useDashboard() {
         }
         if (message.type === "ha.status") setHaStatus(message.status);
         if (message.type === "metrics.status") setMetricsStatus(message.status);
-        if (message.type === "dashboard.config" || message.type === "dashboard.saved") {
-          setDashboardConfig(message.config);
-          setDashboardRevision(message.revision);
-          setDashboardConfigLoaded(true);
-          setDashboardConfigError(null);
+        if (message.type === "dashboard.config" || message.type === "dashboard.saved" ||
+          message.type === "dashboard.list" || message.type === "dashboard.deleted") {
           const pending = pendingDashboardRef.current.get(message.requestId);
           if (pending) {
             window.clearTimeout(pending.timer);
             pendingDashboardRef.current.delete(message.requestId);
-            pending.resolve(message.config);
+            pending.resolve(message);
           }
         }
         if (message.type === "ha.snapshot") {
@@ -240,17 +266,23 @@ export function useDashboard() {
       socket.close();
       rejectPending();
     };
-  }, [requestDashboardConfig]);
+  }, [requestDashboardConfig, refreshDashboards]);
   return {
     connection,
     haStatus,
     metricsStatus,
     entities,
     dashboardConfig,
+    dashboards,
+    dashboardId,
     dashboardRevision,
     dashboardConfigLoaded,
     dashboardConfigError,
     saveDashboardConfig,
+    requestDashboardConfig,
+    createDashboard,
+    renameDashboard,
+    deleteDashboard,
     requestRange,
   };
 }

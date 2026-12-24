@@ -12,6 +12,8 @@ import {
   serverHelloSchema,
   serverDashboardConfigSchema,
   serverDashboardSavedSchema,
+  serverDashboardListSchema,
+  serverDashboardDeletedSchema,
   PROTOCOL_VERSION,
 } from "../../../shared/protocol.js";
 import { openDatabase } from "./database.js";
@@ -162,14 +164,19 @@ test("persists validated dashboard configuration in SQLite over the websocket pr
     }), "socket open");
 
     const waitFor = (type: string) => withTimeout(new Promise<Record<string, unknown>>((resolve, reject) => {
+      const onError = (error: Error) => {
+        socket?.off("message", onMessage);
+        reject(error);
+      };
       const onMessage = (payload: WebSocket.RawData) => {
         const message = JSON.parse(payload.toString()) as Record<string, unknown>;
         if (message.type !== type) return;
         socket?.off("message", onMessage);
+        socket?.off("error", onError);
         resolve(message);
       };
       socket?.on("message", onMessage);
-      socket?.once("error", reject);
+      socket?.once("error", onError);
     }), type);
 
     socket.send(JSON.stringify({
@@ -181,7 +188,10 @@ test("persists validated dashboard configuration in SQLite over the websocket pr
     assert.equal(empty.requestId, "dashboard-load-empty");
     assert.equal(empty.config, null);
 
-    const config = { version: 2 as const, widgets: [] };
+    const config = { version: 2 as const, widgets: [{
+      type: "text" as const, id: "positioned", size: "half" as const, title: "", text: "Notiz",
+      layout: { x: 3, y: 5, w: 8, h: 4 },
+    }] };
     socket.send(JSON.stringify({
       type: "dashboard.config.save",
       protocolVersion: PROTOCOL_VERSION,
@@ -229,6 +239,66 @@ test("persists validated dashboard configuration in SQLite over the websocket pr
     }));
     const current = serverDashboardSavedSchema.parse(await waitFor("dashboard.saved"));
     assert.equal(current.requestId, "dashboard-save-current");
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.save", protocolVersion: PROTOCOL_VERSION, requestId: "create-second",
+      dashboardId: "second", name: "Energie", config: {
+        version: 2, widgets: [{ type: "text", id: "note", size: "wide", title: "", text: "Zweiter Raum" }],
+      }, expectedRevision: null,
+    }));
+    const second = serverDashboardSavedSchema.parse(await waitFor("dashboard.saved"));
+    assert.equal(second.dashboardId, "second");
+    assert.equal(second.name, "Energie");
+
+    socket.send(JSON.stringify({
+      type: "dashboard.list.request", protocolVersion: PROTOCOL_VERSION, requestId: "list-dashboards",
+    }));
+    const list = serverDashboardListSchema.parse(await waitFor("dashboard.list"));
+    assert.deepEqual(list.dashboards, [{ id: "default", name: "Übersicht" }, { id: "second", name: "Energie" }]);
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.request", protocolVersion: PROTOCOL_VERSION, requestId: "load-second", dashboardId: "second",
+    }));
+    const loadedSecond = serverDashboardConfigSchema.parse(await waitFor("dashboard.config"));
+    assert.deepEqual(loadedSecond.config, second.config);
+    assert.equal(loadedSecond.revision, second.revision);
+
+    socket.send(JSON.stringify({
+      type: "dashboard.config.save", protocolVersion: PROTOCOL_VERSION, requestId: "rename-second",
+      dashboardId: "second", name: "Haus", config: second.config, expectedRevision: second.revision,
+    }));
+    const renamed = serverDashboardSavedSchema.parse(await waitFor("dashboard.saved"));
+    assert.equal(renamed.name, "Haus");
+    assert.notEqual(renamed.revision, second.revision);
+    socket.send(JSON.stringify({
+      type: "dashboard.delete", protocolVersion: PROTOCOL_VERSION, requestId: "delete-stale",
+      dashboardId: "second", expectedRevision: second.revision,
+    }));
+    assert.equal(serverErrorSchema.parse(await waitFor("system.error")).code, "DASHBOARD_CONFLICT");
+    socket.send(JSON.stringify({
+      type: "dashboard.delete", protocolVersion: PROTOCOL_VERSION, requestId: "delete-second",
+      dashboardId: "second", expectedRevision: renamed.revision,
+    }));
+    assert.equal(serverDashboardDeletedSchema.parse(await waitFor("dashboard.deleted")).dashboardId, "second");
+    assert.deepEqual(JSON.parse(
+      (database.prepare("SELECT layout_json FROM dashboards WHERE id = ?").get("default") as { layout_json: string }).layout_json,
+    ), config);
+    socket.send(JSON.stringify({
+      type: "dashboard.delete", protocolVersion: PROTOCOL_VERSION, requestId: "delete-default",
+      dashboardId: "default", expectedRevision: current.revision,
+    }));
+    assert.equal(serverErrorSchema.parse(await waitFor("system.error")).code, "INVALID_MESSAGE");
+
+    socket.terminate();
+    await application.close();
+    const reopened = openDatabase(directory);
+    try {
+      const row = reopened.prepare("SELECT layout_json FROM dashboards WHERE id = ?").get("default") as { layout_json: string };
+      assert.deepEqual(JSON.parse(row.layout_json), config);
+      assert.equal(reopened.prepare("SELECT id FROM dashboards WHERE id = ?").get("second"), undefined);
+    } finally {
+      reopened.close();
+    }
   } finally {
     socket?.terminate();
     await application.close();

@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { positionWidgets, updatePosition, type GridPosition } from "../../../shared/layout.js";
 import { ChartWidget } from "./ChartWidget.js";
 import { EntityWidget } from "./EntityWidget.js";
 import { EnergyWidget } from "./EnergyWidget.js";
+import { GridItem } from "./GridItem.js";
 import { InfoWidget } from "./InfoWidget.js";
 import { readConfig, type DashboardConfig } from "./dashboard-config.js";
 import { Icon } from "./icons.js";
@@ -24,22 +26,140 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editRevision, setEditRevision] = useState<string | null>(null);
-  const config = dashboard.dashboardConfig ?? saved.config;
+  const [draft, setDraft] = useState<DashboardConfig | null>(null);
+  const [draftBaseline, setDraftBaseline] = useState("");
+  const [dashboardName, setDashboardName] = useState("");
+  const [renameValue, setRenameValue] = useState("");
+  const [dashboardBusy, setDashboardBusy] = useState(false);
+  const [dashboardError, setDashboardError] = useState("");
+  const persistedConfig = dashboard.dashboardConfig ?? saved.config;
+  const positioned = useMemo(() => {
+    try { return { config: positionWidgets(persistedConfig), error: "" }; }
+    catch (error) { return { config: persistedConfig, error: error instanceof Error ? error.message : "Das Raster konnte nicht erstellt werden." }; }
+  }, [persistedConfig]);
+  const config = draft ?? positioned.config;
+  const dirty = draft !== null && JSON.stringify(draft) !== draftBaseline;
+  const activeDashboard = dashboard.dashboards.find((entry) => entry.id === dashboard.dashboardId);
+  useEffect(() => setRenameValue(activeDashboard?.name ?? ""), [activeDashboard?.name, dashboard.dashboardId]);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
   const haConnected = dashboard.connection === "connected" && dashboard.haStatus === "connected";
   const entities = haConnected ? dashboard.entities : {};
-  const save = useCallback(async (value: DashboardConfig): Promise<string | undefined> => {
+  const save = async () => {
+    if (!draft || dashboardBusy) return;
+    setDashboardBusy(true);
+    setDashboardError("");
     try {
-      const persisted = await dashboard.saveDashboardConfig(value, editRevision);
-      setSaved({ config: persisted });
+      const persisted = await dashboard.saveDashboardConfig(draft, editRevision);
+      if (dashboard.dashboardId === "default") setSaved({ config: persisted });
+      setDraft(null);
+      setEditing(false);
+    } catch (error) {
+      setDashboardError(error instanceof Error ? error.message : "Die Konfiguration konnte nicht auf dem Backend gespeichert werden.");
+    } finally {
+      setDashboardBusy(false);
+    }
+  };
+  const startEditing = () => {
+    if (!dashboard.dashboardConfigLoaded || dashboardBusy || positioned.error) return;
+    setDraft(positioned.config);
+    setDraftBaseline(JSON.stringify(positioned.config));
+    setEditRevision(dashboard.dashboardRevision);
+    setDashboardError("");
+    setEditing(true);
+  };
+  const discard = () => {
+    if (dirty && !window.confirm("Ungespeicherte Änderungen verwerfen?")) return;
+    setDraft(null);
+    setDashboardError("");
+    setEditing(false);
+  };
+  const openSettings = () => {
+    if (!dashboard.dashboardConfigLoaded || dashboardBusy) return;
+    setSettingsOpen(true);
+  };
+  const updateLayout = (id: string, position: GridPosition) => {
+    if (!draft || dashboardBusy) return;
+    const updated = updatePosition(draft, id, position);
+    if (!updated) {
+      setDashboardError("Hier ist nicht genug freier Platz im Raster.");
+      return;
+    }
+    setDashboardError("");
+    setDraft(updated);
+  };
+  const updateWidgets = async (value: DashboardConfig): Promise<string | undefined> => {
+    try {
+      setDraft(positionWidgets(value));
+      setDashboardError("");
       return undefined;
     } catch (error) {
-      return error instanceof Error ? error.message : "Die Konfiguration konnte nicht auf dem Backend gespeichert werden.";
+      return error instanceof Error ? error.message : "Widgets konnten nicht angeordnet werden.";
     }
-  }, [dashboard.saveDashboardConfig, editRevision]);
-  const openSettings = () => {
-    if (!dashboard.dashboardConfigLoaded) return;
-    setEditRevision(dashboard.dashboardRevision);
-    setSettingsOpen(true);
+  };
+  const changeDashboard = async (id: string) => {
+    if (dirty) return;
+    setDashboardBusy(true);
+    setDashboardError("");
+    try {
+      await dashboard.requestDashboardConfig(id);
+      setEditing(false);
+      setDraft(null);
+    } catch (error) {
+      setDashboardError(error instanceof Error ? error.message : "Dashboard konnte nicht geladen werden.");
+    } finally {
+      setDashboardBusy(false);
+    }
+  };
+  const createDashboard = async () => {
+    const name = dashboardName.trim();
+    if (!name) return;
+    setDashboardBusy(true);
+    setDashboardError("");
+    try {
+      await dashboard.createDashboard(name);
+      setDashboardName("");
+      setEditing(false);
+      setDraft(null);
+    } catch (error) {
+      setDashboardError(error instanceof Error ? error.message : "Dashboard konnte nicht erstellt werden.");
+    } finally {
+      setDashboardBusy(false);
+    }
+  };
+  const deleteDashboard = async () => {
+    if (!dashboard.dashboardRevision || dashboard.dashboardId === "default" ||
+      !window.confirm(`Dashboard „${activeDashboard?.name ?? ""}“ wirklich löschen?`)) return;
+    setDashboardBusy(true);
+    setDashboardError("");
+    try {
+      await dashboard.deleteDashboard(dashboard.dashboardId, dashboard.dashboardRevision);
+      setEditing(false);
+      setDraft(null);
+    } catch (error) {
+      setDashboardError(error instanceof Error ? error.message : "Dashboard konnte nicht gelöscht werden.");
+    } finally {
+      setDashboardBusy(false);
+    }
+  };
+  const renameDashboard = async () => {
+    const name = renameValue.trim();
+    if (!name) return;
+    setDashboardBusy(true);
+    setDashboardError("");
+    try {
+      await dashboard.renameDashboard(name, persistedConfig, editRevision);
+      setEditing(false);
+      setDraft(null);
+    } catch (error) {
+      setDashboardError(error instanceof Error ? error.message : "Dashboard konnte nicht umbenannt werden.");
+    } finally {
+      setDashboardBusy(false);
+    }
   };
   const firstEnergy = config.widgets.find((widget) => widget.type === "energy");
   const firstChart = config.widgets.find((widget) => widget.type === "chart");
@@ -56,42 +176,65 @@ export function App() {
       <a className="brand" href="#top" aria-label="ha-dash Startseite"><span className="brand-mark"><Icon name="home" /></span>
         <span>ha<span className="brand-accent">.</span>dash</span></a>
       <nav className="navigation" aria-label="Hauptnavigation">
-        <a className="nav-link nav-link--active" href="#top" aria-current="page"><Icon name="home" /><span>Übersicht</span></a>
+        <button type="button" className={`nav-link${dashboard.dashboardId === "default" ? " nav-link--active" : ""}`}
+          disabled={dashboardBusy || !dashboard.dashboardConfigLoaded || dirty}
+          aria-current={dashboard.dashboardId === "default" ? "page" : undefined}
+          onClick={() => void changeDashboard("default")}><Icon name="home" /><span>Übersicht</span></button>
         {firstEnergy && <a className="nav-link" href="#energy"><Icon name="sun" /><span>Energie</span></a>}
         {firstChart && <a className="nav-link" href="#history"><Icon name="chart" /><span>Verlauf</span></a>}
         {firstEntities && <a className="nav-link" href="#devices"><Icon name="devices" /><span>Entitäten</span></a>}
       </nav>
       <div className="sidebar-bottom">
-        <button className="nav-link" disabled={!dashboard.dashboardConfigLoaded}
-          aria-pressed={editing} onClick={() => setEditing((value) => !value)}>
+        <button className="nav-link" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy || (!editing && !!positioned.error)}
+          aria-pressed={editing} onClick={editing ? discard : startEditing}>
           <Icon name="settings" /><span>{editing ? "Bearbeiten beenden" : "Bearbeiten"}</span>
         </button>
       </div>
     </aside>
     <main className="main-content">
       <header className="top-bar">
-        <h1>Übersicht</h1>
+        <h1>{activeDashboard?.name ?? "Übersicht"}</h1>
         <Clock />
       </header>
       <div className="content">
+        <nav className="dashboard-navigation" aria-label="Dashboards">
+          {dashboard.dashboards.map((entry) => <button key={entry.id} type="button"
+            className={`secondary-button${entry.id === dashboard.dashboardId ? " dashboard-navigation--active" : ""}`}
+            aria-current={entry.id === dashboard.dashboardId ? "page" : undefined}
+            disabled={dashboardBusy || !dashboard.dashboardConfigLoaded || dirty}
+            onClick={() => void changeDashboard(entry.id)}>{entry.name}</button>)}
+        </nav>
         {!dashboard.dashboardConfig && saved.error && <div className="notice" role="alert">{saved.error}</div>}
         {dashboard.dashboardConfigError && <div className="notice" role="alert">{dashboard.dashboardConfigError}</div>}
+        {dashboardError && <div className="notice" role="alert">{dashboardError}</div>}
+        {positioned.error && !editing && <div className="notice" role="alert">{positioned.error} Bitte Konfiguration überprüfen.</div>}
         {dashboard.connection === "disconnected" && <div className="notice" role="alert">Backend nicht erreichbar</div>}
         {dashboard.connection === "connected" && needsHa && haError && <div className="notice" role="alert">{haError}</div>}
         {editing && <div className="edit-toolbar"><span>Bearbeitungsmodus</span>
-          <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded} onClick={openSettings}>Widgets konfigurieren</button>
+          <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy} onClick={openSettings}>Widgets konfigurieren</button>
+          <button type="button" className="primary-button" disabled={dashboardBusy} onClick={() => void save()}>Dashboard speichern</button>
+          <button type="button" className="secondary-button" disabled={dashboardBusy} onClick={discard}>Änderungen verwerfen</button>
+          <span>Griffe ziehen oder mit Pfeiltasten bedienen; belegte Felder bleiben gesperrt.</span>
+          <label>Dashboardname<input maxLength={80} value={renameValue} onChange={(event) => setRenameValue(event.currentTarget.value)} /></label>
+          <button type="button" className="secondary-button" disabled={dirty || dashboardBusy || !renameValue.trim() || renameValue.trim() === activeDashboard?.name} onClick={() => void renameDashboard()}>Umbenennen</button>
+          <label>Neues Dashboard<input maxLength={80} value={dashboardName} onChange={(event) => setDashboardName(event.currentTarget.value)} /></label>
+          <button type="button" className="secondary-button" disabled={dirty || dashboardBusy || !dashboardName.trim() || dashboard.dashboards.length >= 20} onClick={() => void createDashboard()}>Dashboard hinzufügen</button>
+          {dashboard.dashboardId !== "default" && <button type="button" className="secondary-button" disabled={dirty || dashboardBusy || !dashboard.dashboardRevision} onClick={() => void deleteDashboard()}>Dashboard löschen</button>}
         </div>}
-        <div className={`dashboard-grid${editing ? " dashboard-grid--editing" : ""}`}>
+        <div className="dashboard-grid-scroll"><div className={`dashboard-grid${editing ? " dashboard-grid--editing" : ""}${positioned.error && !draft ? " dashboard-grid--fallback" : ""}`}>
           {config.widgets.map((widget) => {
             const onConfigure = editing ? openSettings : undefined;
-            if (widget.type === "energy") return <EnergyWidget key={widget.id} config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEnergy?.id === widget.id ? "energy" : undefined} />;
-            if (widget.type === "chart") return <ChartWidget key={widget.id} config={widget} connection={dashboard.connection} metricsStatus={dashboard.metricsStatus} requestRange={dashboard.requestRange} onConfigure={onConfigure} anchor={firstChart?.id === widget.id ? "history" : undefined} />;
-            if (widget.type === "entities") return <EntityWidget key={widget.id} config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />;
-            return <InfoWidget key={widget.id} config={widget} onConfigure={onConfigure} />;
+            const content = widget.type === "energy" ? <EnergyWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEnergy?.id === widget.id ? "energy" : undefined} />
+              : widget.type === "chart" ? <ChartWidget config={widget} connection={dashboard.connection} metricsStatus={dashboard.metricsStatus} requestRange={dashboard.requestRange} onConfigure={onConfigure} anchor={firstChart?.id === widget.id ? "history" : undefined} />
+                : widget.type === "entities" ? <EntityWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />
+                  : <InfoWidget config={widget} onConfigure={onConfigure} />;
+            if (!widget.layout || (positioned.error && !draft)) return <div key={widget.id}>{content}</div>;
+            return <GridItem key={widget.id} position={widget.layout} editing={editing && !dashboardBusy}
+              label={`Widget ${widget.id}`} onChange={(position) => updateLayout(widget.id, position)}>{content}</GridItem>;
           })}
-        </div>
+        </div></div>
       </div>
     </main>
-    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={save} />}
+    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
   </div>;
 }
