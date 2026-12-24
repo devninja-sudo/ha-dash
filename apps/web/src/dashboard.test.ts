@@ -161,14 +161,14 @@ test("renders energy direction and offline entity states without fabricated read
   assert.equal((html.match(/flow-active--reverse/g) ?? []).length, 2);
   assert.equal((html.match(/marker-start=/g) ?? []).length, 2);
   const offline = renderToStaticMarkup(createElement(EntityWidget, {
-    config: { type: "entities", id: "entities", size: "wide", title: "", ids: ["sensor.room"] }, entities: {}, connected: false, onToggle: async () => {}, onConfigure: () => {},
+    config: { type: "entities", id: "entities", size: "wide", title: "", ids: ["sensor.room"] }, entities: {}, connected: false, onCall: async () => {}, onConfigure: () => {},
   }));
   assert.match(offline, /Nicht verfügbar/);
   assert.doesNotMatch(offline, /Nicht gefunden/);
   const light = { entityId: "light.lamp", state: "on", attributes: {}, lastChanged: "", lastUpdated: "", contextId: null };
   const switchable = renderToStaticMarkup(createElement(EntityWidget, {
     config: { type: "entities", id: "entities", size: "wide", title: "", ids: ["light.lamp", "sensor.room"] },
-    entities: { "light.lamp": light }, connected: true, onToggle: async () => {},
+    entities: { "light.lamp": light }, connected: true, onCall: async () => {},
   }));
   assert.equal((switchable.match(/entity-card--switch/g) ?? []).length, 1);
   assert.match(switchable, /aria-pressed="true"/);

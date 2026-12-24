@@ -236,7 +236,7 @@ export function App() {
             const onConfigure = editing ? openSettings : undefined;
             const content = widget.type === "energy" ? <EnergyWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEnergy?.id === widget.id ? "energy" : undefined} />
               : widget.type === "chart" ? <ChartWidget config={widget} connection={dashboard.connection} metricsStatus={dashboard.metricsStatus} requestRange={dashboard.requestRange} onConfigure={onConfigure} anchor={firstChart?.id === widget.id ? "history" : undefined} />
-                : widget.type === "entities" ? <EntityWidget config={widget} entities={entities} connected={haConnected} onToggle={dashboard.callService} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />
+                : widget.type === "entities" ? <EntityWidget config={widget} entities={entities} connected={haConnected} onCall={dashboard.callService} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />
                   : <InfoWidget config={widget} onConfigure={onConfigure} />;
             if (!widget.layout || (positioned.error && !draft)) return <div key={widget.id}>{content}</div>;
             return <GridItem key={widget.id} position={widget.layout} editing={editing && !dashboardBusy}

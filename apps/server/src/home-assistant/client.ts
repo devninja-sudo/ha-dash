@@ -115,7 +115,7 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
         reject(new Error("Home Assistant did not answer in time"));
       }, 10_000);
       this.pendingServices.set(id, { resolve, reject, timer });
-      socket.send(JSON.stringify({ id, type: "call_service", domain, service, target: data }));
+      socket.send(JSON.stringify({ id, type: "call_service", domain, service, target: { entity_id: data.entity_id }, service_data: Object.fromEntries(Object.entries(data).filter(([key]) => key !== "entity_id")) }));
     });
   }
 

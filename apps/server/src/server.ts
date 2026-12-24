@@ -652,7 +652,7 @@ export function createApplication(
       }
 
       if (parsed.data.type === "ha.call_service") {
-        const { requestId, entityId, service } = parsed.data;
+        const { requestId, entityId, service, option, value } = parsed.data;
         const client = options.homeAssistantClient;
         if (!client || client.getStatus().status !== "connected") {
           sendServerMessage(webSocket, {
@@ -663,7 +663,23 @@ export function createApplication(
           return;
         }
         const domain = entityId.split(".")[0] as string;
-        void client.callService(domain, service, { entity_id: entityId }).then(() => {
+        const entity = options.homeAssistantStore?.getStates()[entityId];
+        const entityOptions = entity?.attributes.options;
+        const min = Number(entity?.attributes.min);
+        const max = Number(entity?.attributes.max);
+        const invalidValue = (option !== undefined && !(Array.isArray(entityOptions) && entityOptions.includes(option))) ||
+          (value !== undefined && ((Number.isFinite(min) && value < min) || (Number.isFinite(max) && value > max)));
+        if (!entity || invalidValue) {
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: "INVALID_MESSAGE", message: "Invalid service call", retryable: false, sequence: 0,
+          });
+          return;
+        }
+        const data: Record<string, unknown> = { entity_id: entityId };
+        if (option !== undefined) data.option = option;
+        if (value !== undefined) data.value = value;
+        void client.callService(domain, service, data).then(() => {
           sendServerMessage(webSocket, { type: "ha.service_result", protocolVersion: PROTOCOL_VERSION, requestId, sequence: 0 });
         }).catch(() => {
           console.warn("Home Assistant service call failed");
