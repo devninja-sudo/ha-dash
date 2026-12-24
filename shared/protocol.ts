@@ -134,6 +134,8 @@ export const ALLOWED_SERVICES: Record<string, readonly string[]> = {
   select: ["select_option"],
   input_select: ["select_option"],
   number: ["set_value"],
+  climate: ["set_temperature", "set_hvac_mode"],
+  media_player: ["media_play_pause", "media_previous_track", "media_next_track", "volume_up", "volume_down"],
   input_number: ["set_value"],
 };
 export const haCallServiceSchema = z.object({
@@ -147,8 +149,8 @@ export const haCallServiceSchema = z.object({
 }).strict().refine((message) => {
   const domain = message.entityId.split(".")[0] as string;
   if (!ALLOWED_SERVICES[domain]?.includes(message.service)) return false;
-  if (message.service === "select_option") return message.option !== undefined && message.value === undefined;
-  if (message.service === "set_value") return message.value !== undefined && message.option === undefined;
+  if (message.service === "select_option" || message.service === "set_hvac_mode") return message.option !== undefined && message.value === undefined;
+  if (message.service === "set_value" || message.service === "set_temperature") return message.value !== undefined && message.option === undefined;
   return message.option === undefined && message.value === undefined;
 });
 

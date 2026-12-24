@@ -664,9 +664,10 @@ export function createApplication(
         }
         const domain = entityId.split(".")[0] as string;
         const entity = options.homeAssistantStore?.getStates()[entityId];
-        const entityOptions = entity?.attributes.options;
-        const min = Number(entity?.attributes.min);
-        const max = Number(entity?.attributes.max);
+        const climate = service === "set_hvac_mode" || service === "set_temperature";
+        const entityOptions = entity?.attributes[service === "set_hvac_mode" ? "hvac_modes" : "options"];
+        const min = Number(entity?.attributes[climate ? "min_temp" : "min"]);
+        const max = Number(entity?.attributes[climate ? "max_temp" : "max"]);
         const invalidValue = (option !== undefined && !(Array.isArray(entityOptions) && entityOptions.includes(option))) ||
           (value !== undefined && ((Number.isFinite(min) && value < min) || (Number.isFinite(max) && value > max)));
         if (!entity || invalidValue) {
@@ -677,8 +678,8 @@ export function createApplication(
           return;
         }
         const data: Record<string, unknown> = { entity_id: entityId };
-        if (option !== undefined) data.option = option;
-        if (value !== undefined) data.value = value;
+        if (option !== undefined) data[service === "set_hvac_mode" ? "hvac_mode" : "option"] = option;
+        if (value !== undefined) data[service === "set_temperature" ? "temperature" : "value"] = value;
         void client.callService(domain, service, data).then(() => {
           sendServerMessage(webSocket, { type: "ha.service_result", protocolVersion: PROTOCOL_VERSION, requestId, sequence: 0 });
         }).catch(() => {
