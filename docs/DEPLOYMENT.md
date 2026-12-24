@@ -53,6 +53,35 @@ Danach das Installationskommando aus dem geklonten Verzeichnis ausführen. Der P
 
 Das Installationsskript versucht Raspberry Pi OS Desktop-Autologin (`raspi-config ... B4`) einzuschalten. Falls dies auf dem installierten Desktop nicht gelingt, Autologin für `KIOSK_USER` in `raspi-config` aktivieren. Die Desktop-Sitzung startet danach über `~/.config/autostart/ha-dash-kiosk.desktop`.
 
+## Touchscreen-Treiber
+
+Das Installationsskript installiert **keinen** Touchtreiber und braucht normalerweise auch keinen. Raspberry Pi OS (Desktop) bringt Kernel-Treiber und libinput bereits mit; Chromium nutzt Touch ohne weitere Einstellungen:
+
+- **Offizielles Raspberry-Pi-Touch-Display (DSI):** wird automatisch erkannt.
+- **HDMI-Display mit USB-Touch** (üblich bei 7"–15"-Displays): USB-HID-Touch funktioniert sofort; USB-Kabel zusätzlich zu HDMI anschließen.
+- **Displays mit eigenem Treiber** (z. B. manche DSI-/SPI-Modelle von Waveshare): Herstellerangabe beachten, meist ein Eintrag in `/boot/firmware/config.txt` (`dtoverlay=...`) oder Treiberskript.
+
+Prüfen, ob Touch erkannt wird: `sudo apt install evtest && sudo evtest` zeigt ein Touch-Gerät, dessen Berührungen Ereignisse erzeugen. Verschobene Berührungspunkte bei gedrehtem Bildschirm lassen sich in der Desktop-Anzeigeeinstellung bzw. per Kalibrierung des Herstellers beheben.
+
+## Home Assistant und VictoriaMetrics eintragen
+
+Der Installer legt `/etc/ha-dash/ha-dash.env` ohne Zugangsdaten an. Nach der Installation:
+
+```sh
+sudo sh -c "umask 077; printf '%s' 'LANGLEBIGES_HA_TOKEN' > /etc/ha-dash/ha-token"
+sudo chown root:ha-dash /etc/ha-dash/ha-token
+sudo chmod 0600 /etc/ha-dash/ha-token
+sudoedit /etc/ha-dash/ha-dash.env
+```
+
+```ini
+HA_WEBSOCKET_URL=ws://homeassistant.local:8123/api/websocket
+VM_URL=http://victoriametrics.local:8428
+# VM_BEARER_TOKEN=...   # nur falls erforderlich
+```
+
+Das HA-Token erzeugst du in Home Assistant unter Profil → Sicherheit → Langlebige Zugriffstokens. Danach `sudo systemctl restart ha-dash.service`; Status mit `journalctl -u ha-dash.service -f` prüfen. Die Updates ändern `/etc/ha-dash` nicht.
+
 ## Installationspfade und Dienst
 
 | Pfad | Inhalt | Besitzer |
