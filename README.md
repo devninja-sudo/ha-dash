@@ -78,35 +78,21 @@ Das Frontend-Build liegt unter `apps/web/dist` und wird vom Node-Backend auf dem
 
 Ohne `DATA_DIR` verwendet der Server in der Entwicklung immer `<Repository-Root>/data`, unabhängig vom Startarbeitsverzeichnis. Im Produktionsmodus ist der Standard `/var/lib/ha-dash`. Die Startausgabe meldet den aufgelösten absoluten SQLite-Pfad.
 
-Es sind keine Zugangsdaten enthalten. Der HA-Read-only-Client kann per Environment oder geschützter Token-Datei konfiguriert werden. Einzelheiten stehen in [Home Assistant](docs/HOME_ASSISTANT.md). Tokens dürfen niemals in Frontend-Bundles, Git oder Logs gelangen.
+Es sind keine Zugangsdaten enthalten. Der HA-Read-only-Client wird über den Dialog **Verbindungen**, per Environment oder geschützter Token-Datei konfiguriert. Einzelheiten stehen in [Home Assistant](docs/HOME_ASSISTANT.md). Tokens dürfen niemals in Frontend-Bundles, Git oder Logs gelangen.
 
 ## Home Assistant und VictoriaMetrics verbinden
 
-Adressen und Zugangsdaten werden **nur serverseitig** gesetzt, nicht im Dashboard-Dialog. Ohne Einträge bleiben die jeweiligen Widgets leer („Nicht konfiguriert“). Die lokale SQLite-Datenbank für Dashboards braucht keine Einrichtung (`DATA_DIR`).
+Adressen und Zugangsdaten lassen sich direkt im Dashboard eintragen:
+
+![Dialog „Verbindungen“](docs/images/verbindungen.png)
 
 1. **Token in Home Assistant erzeugen:** Profil (unten links) → Reiter *Sicherheit* → *Langlebige Zugriffstokens* → *Token erstellen*. Das Token wird nur einmal angezeigt.
-2. **Raspberry Pi (Produktion):** Token in eine geschützte Datei schreiben, Adressen in `/etc/ha-dash/ha-dash.env` eintragen:
+2. Im Dashboard links unten **Verbindungen** öffnen, Adresse (z. B. `http://homeassistant.local:8123`) und Token eintragen. Für Verlaufsdiagramme zusätzlich die VictoriaMetrics-Adresse (z. B. `http://victoriametrics.local:8428`) und nur falls nötig ein Bearer-Token.
+3. **Speichern**. Die Verbindung wird sofort neu aufgebaut; der Status steht neben der Überschrift. Ein Neustart ist nicht nötig.
 
-   ```sh
-   sudo sh -c "umask 077; printf '%s' 'DEIN_TOKEN' > /etc/ha-dash/ha-token"
-   sudo chown root:ha-dash /etc/ha-dash/ha-token
-   sudo chmod 0600 /etc/ha-dash/ha-token
-   sudoedit /etc/ha-dash/ha-dash.env
-   ```
+Die Werte liegen serverseitig in `DATA_DIR/connections.json` (Modus `0600`, nicht in SQLite, nicht in Git). Gespeicherte Token werden nie wieder angezeigt; leere Tokenfelder behalten das gespeicherte Token. UI-Werte haben Vorrang vor den Umgebungsvariablen unten; **Gespeicherte Verbindung entfernen** stellt die Umgebungswerte wieder her. Die lokale SQLite-Datenbank für Dashboards braucht keine Einrichtung (`DATA_DIR`).
 
-   Zeilen ergänzen:
-
-   ```ini
-   HA_WEBSOCKET_URL=ws://homeassistant.local:8123/api/websocket
-   VM_URL=http://victoriametrics.local:8428
-   # Nur falls VictoriaMetrics ein Bearer-Token verlangt:
-   # VM_BEARER_TOKEN=...
-   ```
-
-   Danach neu starten: `sudo systemctl restart ha-dash.service`. Verbindungsfehler stehen im `journalctl -u ha-dash.service -f`.
-3. **Lokale Entwicklung:** dieselben Variablen beim Start setzen, z. B. `HA_WEBSOCKET_URL=... HA_ACCESS_TOKEN=... VM_URL=... npm run dev:server`.
-
-`HA_WEBSOCKET_URL` akzeptiert auch `http(s)://`-Adressen (Standardport Home Assistant: 8123, VictoriaMetrics: 8428). `VM_URL` darf keine Zugangsdaten, Query oder Fragment enthalten. Weitere Optionen: [Home Assistant](docs/HOME_ASSISTANT.md), [VictoriaMetrics](docs/VICTORIAMETRICS.md).
+Alternativ (z. B. für Automatisierung) lassen sich weiterhin `HA_WEBSOCKET_URL`, `HA_ACCESS_TOKEN`/`HA_TOKEN_FILE`, `VM_URL` und `VM_BEARER_TOKEN` setzen, siehe [Home Assistant](docs/HOME_ASSISTANT.md) und [VictoriaMetrics](docs/VICTORIAMETRICS.md). `VM_URL` darf keine Zugangsdaten, Query oder Fragment enthalten.
 
 ## Dashboard einrichten
 

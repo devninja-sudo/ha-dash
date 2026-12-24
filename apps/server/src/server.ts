@@ -15,6 +15,7 @@ import {
 import type { HomeAssistantWebSocketClient, HomeAssistantStatus } from "./home-assistant/client.js";
 import type { HomeAssistantStateStore, StateStoreEvent } from "./home-assistant/state-store.js";
 import { MetricsError, type VictoriaMetricsClient } from "./metrics.js";
+import { ConnectionSettingsError, connectionUpdateSchema, type ConnectionSettings } from "./connection-settings.js";
 
 export interface RunningServer {
   httpServer: Server;
@@ -25,6 +26,7 @@ export interface ApplicationOptions {
   homeAssistantClient?: HomeAssistantWebSocketClient;
   homeAssistantStore?: HomeAssistantStateStore;
   metricsClient?: VictoriaMetricsClient;
+  connectionSettings?: ConnectionSettings;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -79,6 +81,40 @@ function serveFrontend(webDirectory: string, requestPath: string, response: impo
   createReadStream(filePath).pipe(response);
 }
 
+const MAX_SETTINGS_BODY_BYTES = 16 * 1024;
+
+function sendJson(response: import("node:http").ServerResponse, status: number, body: unknown): void {
+  response.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  response.end(JSON.stringify(body));
+}
+
+function readJsonBody(request: import("node:http").IncomingMessage): Promise<unknown> {
+  return new Promise((resolveBody, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    request.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_SETTINGS_BODY_BYTES) {
+        reject(new ConnectionSettingsError("Anfrage zu groß"));
+        request.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    request.on("end", () => {
+      try { resolveBody(JSON.parse(Buffer.concat(chunks).toString("utf8"))); }
+      catch { reject(new ConnectionSettingsError("Ungültiges JSON")); }
+    });
+    request.on("error", reject);
+  });
+}
+
+function isSameOrigin(request: import("node:http").IncomingMessage): boolean {
+  const origin = request.headers.origin;
+  if (!origin) return true;
+  try { return new URL(origin).host === request.headers.host; } catch { return false; }
+}
+
 export function createApplication(
   database: Database.Database,
   webDirectory: string,
@@ -89,6 +125,35 @@ export function createApplication(
       response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ status: "ok", database: "ready" }));
       return;
+    }
+
+    if (request.url === "/api/connections" && options.connectionSettings) {
+      const settings = options.connectionSettings;
+      if (request.method === "GET") {
+        sendJson(response, 200, settings.describe());
+        return;
+      }
+      if (request.method === "PUT") {
+        if (!isSameOrigin(request) || !request.headers["content-type"]?.startsWith("application/json")) {
+          sendJson(response, 403, { error: "Anfrage nicht zulässig" });
+          return;
+        }
+        void readJsonBody(request).then((body) => {
+          const update = connectionUpdateSchema.safeParse(body);
+          if (!update.success) throw new ConnectionSettingsError("Ungültige Eingaben");
+          settings.update(update.data);
+          if (update.data.homeAssistant !== undefined) options.homeAssistantClient?.reconfigure(settings.homeAssistantConfig());
+          if (update.data.victoriaMetrics !== undefined) options.metricsClient?.reconfigure(settings.victoriaMetricsConfig());
+          sendJson(response, 200, settings.describe());
+        }).catch((error: unknown) => {
+          if (error instanceof ConnectionSettingsError) sendJson(response, 400, { error: error.message });
+          else {
+            console.error("Failed to save connection settings");
+            sendJson(response, 500, { error: "Einstellungen konnten nicht gespeichert werden" });
+          }
+        });
+        return;
+      }
     }
 
     if (

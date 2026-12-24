@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>ha-dash – Raspberry Pi einrichten</title>
+<style>
+  @page { size: A4; margin: 16mm 16mm 16mm 16mm; }
+  body { font: 10.5pt/1.45 "DejaVu Sans", Arial, sans-serif; color: #1b2420; }
+  h1 { font-size: 20pt; margin: 0 0 2pt; color: #1f5c47; }
+  h2 { font-size: 13pt; margin: 14pt 0 4pt; color: #1f5c47; break-after: avoid; }
+  .sub { color: #5a6a62; margin: 0 0 10pt; }
+  p { margin: 4pt 0; }
+  pre { margin: 5pt 0; padding: 6pt 9pt; background: #eef3f0; border-left: 3px solid #1f5c47; font: 9.5pt/1.4 "DejaVu Sans Mono", monospace; white-space: pre-wrap; break-inside: avoid; }
+  code { font: 9.5pt "DejaVu Sans Mono", monospace; background: #eef3f0; padding: 0 2pt; }
+  .warn { border: 1px solid #c9a24a; background: #fbf4df; padding: 5pt 8pt; margin: 6pt 0; break-inside: avoid; }
+  img { display: block; margin: 6pt auto; max-width: 100%; border: 1px solid #b9c6bf; break-inside: avoid; }
+  .shot { max-width: 60%; }
+  .pagebreak { break-before: page; }
+  li { margin: 2pt 0; }
+</style>
+</head>
+<body>
+<h1>Dein Smart-Home-Dashboard</h1>
+<p class="sub">Raspberry Pi 3 einrichten · Schritt für Schritt · keine Linux-Vorkenntnisse nötig</p>
+
+<img class="shot" src="images/dashboard.png" alt="Das fertige Dashboard">
+
+<p><b>Das brauchst du:</b> Raspberry Pi 3, geeignetes Netzteil, microSD-Karte (mindestens 16 GB empfohlen), Kartenleser, Touch-Monitor, Tastatur und Maus. Außerdem: einen zweiten Computer, Internet für die Einrichtung und ein bereits laufendes Home Assistant im selben Netzwerk. Für die Verlaufsdiagramme optional eine laufende VictoriaMetrics-Datenbank.</p>
+
+<h2>1. Betriebssystem auf die Karte schreiben</h2>
+<p>Am zweiten Computer <code>raspberrypi.com/software</code> öffnen und den Raspberry Pi Imager installieren. microSD-Karte einstecken.</p>
+<p>Im Imager <b>Raspberry Pi 3</b> auswählen, dann <b>Raspberry Pi OS mit Desktop (64-bit)</b> – nicht „Lite“ und nicht 32-bit – und die richtige Speicherkarte. In den Einstellungen Benutzername, Passwort, ggf. WLAN und Land/Zeitzone setzen, dann schreiben lassen.</p>
+<div class="warn"><b>Achtung:</b> Beim Schreiben wird die Karte vollständig gelöscht. Erst entfernen, wenn Schreiben und Überprüfung abgeschlossen sind.</div>
+
+<h2>2. Pi starten und Touchscreen prüfen</h2>
+<p>Karte in den Pi stecken, Monitor per HDMI anschließen und – falls vorhanden – das USB-Kabel des Touchscreens in den Pi stecken. Tastatur, Maus und möglichst ein Netzwerkkabel verbinden, dann Strom einschalten. Ersteinrichtung am Desktop abschließen.</p>
+<p><b>Touchtreiber:</b> Es muss normalerweise nichts installiert werden. Raspberry Pi OS erkennt USB-Touchscreens und das offizielle Raspberry-Pi-Display automatisch. Tippe zum Test auf den Desktop: Der Mauszeiger sollte zur Berührung springen. Nur wenn dein Display einen eigenen Treiber verlangt (steht in der Anleitung des Herstellers), diesen zusätzlich einrichten.</p>
+<p>Oben im Menü <b>Terminal</b> öffnen. Befehle einzeln eingeben und mit Enter bestätigen. Bei <code>sudo</code> wird ggf. dein Passwort verlangt – beim Tippen erscheinen keine Zeichen.</p>
+<pre>dpkg --print-architecture</pre>
+<p>Die Ausgabe muss <code>arm64</code> sein. Sonst ist nicht das benötigte 64-Bit-System installiert.</p>
+
+<h2>3. Projekt herunterladen</h2>
+<p>Das Projekt ist öffentlich; ein GitHub-Konto oder Token ist nicht nötig.</p>
+<pre>sudo apt update
+sudo apt install -y git
+cd ~
+git clone https://github.com/devninja-sudo/ha-dash.git
+cd ha-dash</pre>
+
+<h2>4. Installieren</h2>
+<p>Ersetze <code>pi</code> durch deinen Benutzernamen (Ausgabe von <code>whoami</code>).</p>
+<pre>sudo env KIOSK_USER=pi ./scripts/install-rpi.sh</pre>
+<p>Das Skript installiert die benötigten Programme und richtet den automatischen Start ein. Das kann auf dem Pi 3 länger dauern. Warten, bis <b>Installation complete</b> erscheint; bei einer Fehlermeldung nicht einfach weitermachen, sondern den Text notieren.</p>
+<p>Danach nur am Pi erreichbar machen (empfohlen, da das Dashboard keine Anmeldung hat):</p>
+<pre>sudo nano /etc/ha-dash/ha-dash.env</pre>
+<p>Die Zeile <code>HOST=0.0.0.0</code> durch <code>HOST=127.0.0.1</code> ersetzen, mit Strg+O und Enter speichern, mit Strg+X schließen. Dann neu starten:</p>
+<pre>sudo reboot</pre>
+
+<h2>5. Home Assistant und Datenbank verbinden</h2>
+<p>Nach dem Neustart öffnet sich das Dashboard im Vollbild. Alles Weitere erledigst du direkt dort per Touch – keine Konfigurationsdateien mehr.</p>
+<ol>
+  <li><b>Token in Home Assistant erzeugen:</b> Auf einem beliebigen Gerät Home Assistant öffnen, unten links auf dein Profil tippen, Reiter <i>Sicherheit</i> → ganz unten <i>Langlebige Zugriffstokens</i> → <i>Token erstellen</i>. Das Token einmal kopieren (es wird nur einmal angezeigt) und vertraulich behandeln, nicht per Chat versenden.</li>
+  <li>Im Dashboard links unten auf <b>Verbindungen</b> tippen.</li>
+  <li>Unter <i>Home Assistant</i> die Adresse eintragen, z. B. <code>http://192.168.1.50:8123</code> (die IP deines Home-Assistant-Geräts), und das Token einfügen.</li>
+  <li>Unter <i>VictoriaMetrics</i> die Adresse deiner Datenbank eintragen, z. B. <code>http://192.168.1.60:8428</code>. Ein Token ist nur nötig, falls deine Datenbank eines verlangt. Ohne VictoriaMetrics diesen Teil leer lassen.</li>
+  <li><b>Speichern</b> tippen. Die Überschriften zeigen jetzt <i>Verbunden</i>. Bei „Nicht erreichbar“ Adresse und Netzwerk prüfen, bei „Token abgelehnt“ ein neues Token erzeugen.</li>
+</ol>
+<img class="shot" src="images/verbindungen.png" alt="Dialog Verbindungen">
+<p>Die Zugangsdaten bleiben auf dem Pi gespeichert (auch nach Updates) und werden dir nie wieder angezeigt. Zum Ändern einfach neue Werte eintragen; leere Tokenfelder behalten das bisherige Token.</p>
+
+<h2>6. Dashboard einrichten</h2>
+<p>Links unten <b>Bearbeiten</b> → <b>Widgets konfigurieren</b>: Entitäten aus Home Assistant auswählen (Solar, Netz, Haus, Batterie), Diagramme hinzufügen, Widgets an den Griffen verschieben oder vergrößern. Zum Abschluss <b>Dashboard speichern</b>. Home Assistant wird nur gelesen; Schalten ist noch nicht verfügbar.</p>
+
+<h2>Hilfe</h2>
+<p><b>Kein Dashboard?</b> Terminal öffnen: <code>systemctl status ha-dash --no-pager</code> bzw. <code>sudo journalctl -u ha-dash -n 50 --no-pager</code>. Für automatischen Desktop-Login ggf. <code>sudo raspi-config</code> → „Desktop Autologin“. Bildschirmkabel und USB-Touchverbindung prüfen.</p>
+<p><b>Sicherheit &amp; Betrieb:</b> Mit der HOST-Einstellung oben ist das Dashboard nur am Pi erreichbar; Port 3001 nie ins Internet freigeben. Updates prüfen täglich den main-Branch und brauchen Internet; der laufende Betrieb nicht. Pi-3-Installation und Touch wurden noch nicht auf echter Hardware verifiziert.</p>
+<p>Weiterführend: <code>github.com/devninja-sudo/ha-dash</code> → <code>docs/DEPLOYMENT.md</code></p>
+</body>
+</html>

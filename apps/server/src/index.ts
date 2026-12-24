@@ -1,4 +1,5 @@
 import { loadConfig } from "./config.js";
+import { ConnectionSettings } from "./connection-settings.js";
 import { openDatabase } from "./database.js";
 import { createApplication, listen } from "./server.js";
 import { HomeAssistantWebSocketClient } from "./home-assistant/client.js";
@@ -7,13 +8,15 @@ import { VictoriaMetricsClient } from "./metrics.js";
 
 const config = loadConfig();
 const database = openDatabase(config.dataDirectory);
+const connectionSettings = new ConnectionSettings(config);
 const homeAssistantStore = new HomeAssistantStateStore();
-const homeAssistantClient = new HomeAssistantWebSocketClient(config.homeAssistant, homeAssistantStore);
-const metricsClient = new VictoriaMetricsClient(config.victoriaMetrics, database);
+const homeAssistantClient = new HomeAssistantWebSocketClient(connectionSettings.homeAssistantConfig(), homeAssistantStore);
+const metricsClient = new VictoriaMetricsClient(connectionSettings.victoriaMetricsConfig(), database);
 const application = createApplication(database, config.webDirectory, {
   homeAssistantClient,
   homeAssistantStore,
   metricsClient,
+  connectionSettings,
 });
 homeAssistantClient.start();
 metricsClient.start();

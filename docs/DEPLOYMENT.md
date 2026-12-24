@@ -65,22 +65,11 @@ Prüfen, ob Touch erkannt wird: `sudo apt install evtest && sudo evtest` zeigt e
 
 ## Home Assistant und VictoriaMetrics eintragen
 
-Der Installer legt `/etc/ha-dash/ha-dash.env` ohne Zugangsdaten an. Nach der Installation:
+Der Installer legt `/etc/ha-dash/ha-dash.env` ohne Zugangsdaten an. Adressen und Tokens werden nach der Installation im laufenden Dashboard unter **Verbindungen** (Seitenleiste links unten) eingetragen; ein Neustart ist nicht nötig. Das HA-Token erzeugst du in Home Assistant unter Profil → Sicherheit → Langlebige Zugriffstokens.
 
-```sh
-sudo sh -c "umask 077; printf '%s' 'LANGLEBIGES_HA_TOKEN' > /etc/ha-dash/ha-token"
-sudo chown root:ha-dash /etc/ha-dash/ha-token
-sudo chmod 0600 /etc/ha-dash/ha-token
-sudoedit /etc/ha-dash/ha-dash.env
-```
+Gespeichert werden die Werte in `/var/lib/ha-dash/connections.json` (`0600`, Besitzer `ha-dash`). Sie überstehen Updates und liegen nicht in SQLite. UI-Werte überschreiben gleichnamige Werte aus `/etc/ha-dash/ha-dash.env`. Statusmeldungen: `journalctl -u ha-dash.service -f`.
 
-```ini
-HA_WEBSOCKET_URL=ws://homeassistant.local:8123/api/websocket
-VM_URL=http://victoriametrics.local:8428
-# VM_BEARER_TOKEN=...   # nur falls erforderlich
-```
-
-Das HA-Token erzeugst du in Home Assistant unter Profil → Sicherheit → Langlebige Zugriffstokens. Danach `sudo systemctl restart ha-dash.service`; Status mit `journalctl -u ha-dash.service -f` prüfen. Die Updates ändern `/etc/ha-dash` nicht.
+Die Alternative per Datei bleibt möglich: `HA_WEBSOCKET_URL` und `VM_URL` in `ha-dash.env` sowie das HA-Token in `/etc/ha-dash/ha-token` (`0600`), danach `sudo systemctl restart ha-dash.service`.
 
 ## Installationspfade und Dienst
 
@@ -94,6 +83,7 @@ Das HA-Token erzeugst du in Home Assistant unter Profil → Sicherheit → Langl
 | `/var/backups/ha-dash` | Datenbank- und Konfigurationssicherungen | root |
 | `/etc/ha-dash/ha-dash.env` | Host, Port, `DATA_DIR`, `WEB_ROOT` | root, Gruppe `ha-dash`, Modus `0640` |
 | `/etc/ha-dash/update.conf` | Repository und Updatekanal | root, Modus `0600` |
+| `/var/lib/ha-dash/connections.json` | Über das UI gespeicherte HA-/VictoriaMetrics-Verbindung | `ha-dash`, Modus `0600` |
 | `/etc/ha-dash/github-token` | Optionaler PAT für private Repositories | root, Modus `0600` |
 
 `DATA_DIR=/var/lib/ha-dash` liegt unabhängig vom Programmverzeichnis. Der Updater arbeitet ausschließlich in `/opt/ha-dash/{staging,versions}` und `/var/backups/ha-dash`. `npm ci` und Build-Skripte aus dem Repository laufen als `ha-dash-build`, der keinen Zugriff auf die Daten des Dienstkontos hat. Der root-Updater wechselt nur nach erfolgreichem Build auf die fertige, root-owned Version. Er aktualisiert oder löscht keine Nutzerdaten. Der Dienst läuft als unprivilegierter Benutzer `ha-dash`, hat ein read-only Programmverzeichnis und darf nur in `/var/lib/ha-dash` schreiben.

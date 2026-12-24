@@ -7,6 +7,7 @@ import { GridItem } from "./GridItem.js";
 import { InfoWidget } from "./InfoWidget.js";
 import { readConfig, type DashboardConfig } from "./dashboard-config.js";
 import { Icon } from "./icons.js";
+import { ConnectionsDialog } from "./ConnectionsDialog.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { useDashboard } from "./use-dashboard.js";
 
@@ -24,6 +25,7 @@ export function App() {
   const dashboard = useDashboard();
   const [saved, setSaved] = useState(() => readConfig({ getItem: (key) => window.localStorage.getItem(key) }));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editRevision, setEditRevision] = useState<string | null>(null);
   const [draft, setDraft] = useState<DashboardConfig | null>(null);
@@ -185,6 +187,9 @@ export function App() {
         {firstEntities && <a className="nav-link" href="#devices"><Icon name="devices" /><span>Entitäten</span></a>}
       </nav>
       <div className="sidebar-bottom">
+        <button className="nav-link" onClick={() => setConnectionsOpen(true)}>
+          <Icon name="devices" /><span>Verbindungen</span>
+        </button>
         <button className="nav-link" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy || (!editing && !!positioned.error)}
           aria-pressed={editing} onClick={editing ? discard : startEditing}>
           <Icon name="settings" /><span>{editing ? "Bearbeiten beenden" : "Bearbeiten"}</span>
@@ -209,7 +214,7 @@ export function App() {
         {dashboardError && <div className="notice" role="alert">{dashboardError}</div>}
         {positioned.error && !editing && <div className="notice" role="alert">{positioned.error} Bitte Konfiguration überprüfen.</div>}
         {dashboard.connection === "disconnected" && <div className="notice" role="alert">Backend nicht erreichbar</div>}
-        {dashboard.connection === "connected" && needsHa && haError && <div className="notice" role="alert">{haError}</div>}
+        {dashboard.connection === "connected" && needsHa && haError && <div className="notice" role="alert">{haError} <button type="button" className="secondary-button" onClick={() => setConnectionsOpen(true)}>Verbindungen einrichten</button></div>}
         {editing && <div className="edit-toolbar"><span>Bearbeitungsmodus</span>
           <button type="button" className="secondary-button" disabled={!dashboard.dashboardConfigLoaded || dashboardBusy} onClick={openSettings}>Widgets konfigurieren</button>
           <button type="button" className="primary-button" disabled={dashboardBusy} onClick={() => void save()}>Dashboard speichern</button>
@@ -235,6 +240,7 @@ export function App() {
         </div></div>
       </div>
     </main>
+    {connectionsOpen && <ConnectionsDialog haStatus={dashboard.haStatus} metricsStatus={dashboard.metricsStatus} onClose={() => setConnectionsOpen(false)} />}
     {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
   </div>;
 }

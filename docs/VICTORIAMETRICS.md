@@ -31,7 +31,7 @@ Nicht erlaubt:
 
 Der HTTP-Client wird ausschließlich im Backend implementiert.
 
-Die Konfiguration erfolgt ausschließlich serverseitig über Umgebungsvariablen.
+Die Konfiguration erfolgt ausschließlich serverseitig: über den Dialog **Verbindungen** (gespeichert in `DATA_DIR/connections.json`, `0600`, überschreibt die Umgebung) oder über Umgebungsvariablen.
 Ohne `VM_URL` ist die Integration deaktiviert. `VM_URL` muss eine HTTP(S)-Basis-URL
 ohne Zugangsdaten, Query oder Fragment sein. Optional wird `VM_BEARER_TOKEN`
 als Bearer-Token gesendet; Zugangsdaten gehören nur in eine geschützte
