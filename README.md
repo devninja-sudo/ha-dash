@@ -126,6 +126,7 @@ shared/         versionierte Frontend-/Backend-Protokolltypen
 - [VictoriaMetrics](docs/VICTORIAMETRICS.md)
 - [Entwicklungsrichtlinien](AGENTS.md)
 - [Produktionsdeployment auf Raspberry Pi 3](docs/DEPLOYMENT.md)
+- [Einrichtungsanleitung für Einsteiger (PDF)](docs/raspberry-pi-anleitung.pdf)
 
 ## Raspberry Pi ARM64
 
