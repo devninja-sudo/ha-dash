@@ -179,3 +179,8 @@ textarea { resize: vertical; }
 
 .entity-card--switch { cursor: pointer; text-align: left; font: inherit; color: inherit; }
 .entity-card--switch:disabled { cursor: default; opacity: 0.6; }
+
+.entity-card--control { flex-wrap: wrap; }
+.entity-controls { display: flex; gap: 8px; margin-left: auto; }
+.entity-controls button { min-width: 56px; min-height: 48px; }
+.entity-select { min-height: 48px; margin-left: auto; font: inherit; max-width: 100%; }

@@ -4,7 +4,7 @@
 
 Home Assistant ist die primäre Read-only-Datenquelle. Das Backend-Modul `apps/server/src/home-assistant/client.ts` nutzt die offizielle Home-Assistant-WebSocket-API. `apps/server/src/home-assistant/state-store.ts` hält die aktuellen Zustände im Arbeitsspeicher. Das Frontend erhält Daten ausschließlich über das ha-dash-Backend.
 
-Diese Phase implementiert nur Lesen und Live-Verteilung von Entitätszuständen. Einzige Ausnahme sind Schaltbefehle (`ha.call_service`) für `light`, `switch`, `input_boolean` und `fan` mit `turn_on`, `turn_off`, `toggle`; alles andere wird vom Protokoll abgelehnt. Der HA-Token muss das Schalten erlauben (Standard bei Langzeit-Zugriffstoken). Im Dashboard sind passende Karten im Anzeigemodus antippbar.
+Diese Phase implementiert nur Lesen und Live-Verteilung von Entitätszuständen. Einzige Ausnahme sind Befehle (`ha.call_service`) aus einer festen Allowlist: `light`/`switch`/`input_boolean`/`fan` (`turn_on`, `turn_off`, `toggle`), `scene`/`script` (`turn_on`), `button`/`input_button` (`press`), `cover` (`open_cover`, `close_cover`, `stop_cover`), `select`/`input_select` (`select_option`, nur Optionen der Entität) und `number`/`input_number` (`set_value`, innerhalb min/max; im Dashboard per −/+ um `step`). Alles andere wird abgelehnt. Der HA-Token muss das Schalten erlauben (Standard bei Langzeit-Zugriffstoken). Im Dashboard sind passende Karten im Anzeigemodus antippbar.
 
 ## Verbindung
 
