@@ -1,6 +1,6 @@
 # ha-dash
 
-Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Lampen, Schalter, Szenen, Skripte, Rollläden, Dropdowns (`select`/`input_select`) und Zahlenwerte (`number`/`input_number`) können direkt im Dashboard bedient werden; der Dialog **Updates** zeigt Version und Update-Status.
+Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Lampen, Schalter, Szenen, Skripte, Rollläden, Dropdowns (`select`/`input_select`) Zahlenwerte (`number`/`input_number`), Heizung/Klima (`climate`) und Mediaplayer können direkt im Dashboard bedient werden; der Dialog **Updates** zeigt Version und Update-Status.
 
 ![ha-dash Dashboard (Beispielansicht ohne konfigurierte Datenquellen)](docs/images/dashboard.png)
 

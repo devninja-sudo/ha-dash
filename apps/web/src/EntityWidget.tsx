@@ -43,7 +43,34 @@ export function EntityWidget({ config, entities, connected, onCall, onConfigure,
           return <button type="button" className="entity-card entity-card--switch" key={id}
             disabled={disabled} onClick={() => void call(id, { service })}>{body}</button>;
         }
-        const control = domain === "cover" ? <div className="entity-controls">
+        const hvacModes = Array.isArray(entity?.attributes.hvac_modes) ? (entity.attributes.hvac_modes as unknown[]).filter((mode): mode is string => typeof mode === "string") : [];
+        const target = Number(entity?.attributes.temperature);
+        const targetStep = Number(entity?.attributes.target_temp_step) > 0 ? Number(entity?.attributes.target_temp_step) : 0.5;
+        const changeTarget = (delta: number) => {
+          const minTemp = Number(entity?.attributes.min_temp);
+          const maxTemp = Number(entity?.attributes.max_temp);
+          let next = Number((target + delta).toFixed(2));
+          if (Number.isFinite(minTemp)) next = Math.max(minTemp, next);
+          if (Number.isFinite(maxTemp)) next = Math.min(maxTemp, next);
+          void call(id, { service: "set_temperature", value: next });
+        };
+        const control = domain === "climate" ? <div className="entity-controls">
+          {Number.isFinite(target) && <>
+            <button type="button" className="secondary-button" aria-label="Solltemperatur verringern" disabled={disabled} onClick={() => changeTarget(-targetStep)}>−</button>
+            <strong className="entity-target">{target.toLocaleString("de-DE")} °</strong>
+            <button type="button" className="secondary-button" aria-label="Solltemperatur erhöhen" disabled={disabled} onClick={() => changeTarget(targetStep)}>+</button>
+          </>}
+          {hvacModes.length > 0 && <select className="entity-select" disabled={disabled} aria-label="Betriebsart" value={entity?.state ?? ""}
+            onChange={(event) => void call(id, { service: "set_hvac_mode", option: event.currentTarget.value })}>
+            {hvacModes.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
+          </select>}
+        </div> : domain === "media_player" ? <div className="entity-controls">
+          <button type="button" className="secondary-button" aria-label="Zurück" disabled={disabled} onClick={() => void call(id, { service: "media_previous_track" })}>⏮</button>
+          <button type="button" className="secondary-button" aria-label="Wiedergabe/Pause" disabled={disabled} onClick={() => void call(id, { service: "media_play_pause" })}>⏯</button>
+          <button type="button" className="secondary-button" aria-label="Weiter" disabled={disabled} onClick={() => void call(id, { service: "media_next_track" })}>⏭</button>
+          <button type="button" className="secondary-button" aria-label="Leiser" disabled={disabled} onClick={() => void call(id, { service: "volume_down" })}>🔉</button>
+          <button type="button" className="secondary-button" aria-label="Lauter" disabled={disabled} onClick={() => void call(id, { service: "volume_up" })}>🔊</button>
+        </div> : domain === "cover" ? <div className="entity-controls">
           <button type="button" className="secondary-button" disabled={disabled} onClick={() => void call(id, { service: "open_cover" })}>Auf</button>
           <button type="button" className="secondary-button" disabled={disabled} onClick={() => void call(id, { service: "stop_cover" })}>Stopp</button>
           <button type="button" className="secondary-button" disabled={disabled} onClick={() => void call(id, { service: "close_cover" })}>Zu</button>

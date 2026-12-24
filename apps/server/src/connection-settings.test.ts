@@ -76,6 +76,10 @@ test("protocol only accepts allowlisted service calls", async () => {
   assert.equal(ok({ entityId: "input_select.mode", service: "select_option", option: "Eco" }), true);
   assert.equal(ok({ entityId: "number.target", service: "set_value", value: 21.5 }), true);
   assert.equal(ok({ entityId: "cover.blind", service: "close_cover" }), true);
+  assert.equal(ok({ entityId: "climate.living", service: "set_temperature", value: 21 }), true);
+  assert.equal(ok({ entityId: "climate.living", service: "set_hvac_mode", option: "heat" }), true);
+  assert.equal(ok({ entityId: "media_player.tv", service: "media_play_pause" }), true);
+  assert.equal(ok({ entityId: "media_player.tv", service: "play_media" }), false);
   assert.equal(ok({ entityId: "lock.door", service: "unlock" }), false);
   assert.equal(ok({ entityId: "light.lamp", service: "reload" }), false);
   assert.equal(ok({ entityId: "select.mode", service: "select_option" }), false);
