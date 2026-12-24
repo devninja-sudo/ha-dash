@@ -15,6 +15,7 @@ import {
 import type { HomeAssistantWebSocketClient, HomeAssistantStatus } from "./home-assistant/client.js";
 import type { HomeAssistantStateStore, StateStoreEvent } from "./home-assistant/state-store.js";
 import { MetricsError, type VictoriaMetricsClient } from "./metrics.js";
+import type { UpdateService } from "./updates.js";
 import { ConnectionSettingsError, connectionUpdateSchema, type ConnectionSettings } from "./connection-settings.js";
 
 export interface RunningServer {
@@ -27,6 +28,7 @@ export interface ApplicationOptions {
   homeAssistantStore?: HomeAssistantStateStore;
   metricsClient?: VictoriaMetricsClient;
   connectionSettings?: ConnectionSettings;
+  updates?: UpdateService;
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -125,6 +127,26 @@ export function createApplication(
       response.writeHead(200, { "content-type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ status: "ok", database: "ready" }));
       return;
+    }
+
+    if (request.url === "/api/update" && options.updates) {
+      if (request.method === "GET") {
+        sendJson(response, 200, options.updates.describe());
+        return;
+      }
+      if (request.method === "POST") {
+        if (!isSameOrigin(request) || request.headers["x-requested-with"] !== "ha-dash") {
+          sendJson(response, 403, { error: "Anfrage nicht zulässig" });
+          return;
+        }
+        try {
+          options.updates.requestCheck();
+          sendJson(response, 202, options.updates.describe());
+        } catch {
+          sendJson(response, 400, { error: "Updates sind auf dieser Installation nicht verfügbar" });
+        }
+        return;
+      }
     }
 
     if (request.url === "/api/connections" && options.connectionSettings) {
@@ -380,6 +402,7 @@ export function createApplication(
             "dashboard.delete",
             "metrics.request",
             "metrics.cancel",
+            "ha.call_service",
           ].includes(rawObject.type);
 
         sendServerMessage(webSocket, {
@@ -625,6 +648,30 @@ export function createApplication(
         }).finally(() => activeMetrics.delete(requestId));
         pendingMetrics.add(task);
         void task.finally(() => pendingMetrics.delete(task));
+        return;
+      }
+
+      if (parsed.data.type === "ha.call_service") {
+        const { requestId, entityId, service } = parsed.data;
+        const client = options.homeAssistantClient;
+        if (!client || client.getStatus().status !== "connected") {
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: client ? "HA_UNAVAILABLE" : "HA_NOT_CONFIGURED",
+            message: "Home Assistant is not connected", retryable: Boolean(client), sequence: 0,
+          });
+          return;
+        }
+        const domain = entityId.split(".")[0] as string;
+        void client.callService(domain, service, { entity_id: entityId }).then(() => {
+          sendServerMessage(webSocket, { type: "ha.service_result", protocolVersion: PROTOCOL_VERSION, requestId, sequence: 0 });
+        }).catch(() => {
+          console.warn("Home Assistant service call failed");
+          sendServerMessage(webSocket, {
+            type: "system.error", protocolVersion: PROTOCOL_VERSION, requestId,
+            code: "HA_SERVICE_FAILED", message: "Home Assistant service call failed", retryable: true, sequence: 0,
+          });
+        });
         return;
       }
 

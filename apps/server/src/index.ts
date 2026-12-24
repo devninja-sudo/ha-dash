@@ -1,10 +1,11 @@
-import { loadConfig } from "./config.js";
+import { loadConfig, resolveRepositoryRoot } from "./config.js";
 import { ConnectionSettings } from "./connection-settings.js";
 import { openDatabase } from "./database.js";
 import { createApplication, listen } from "./server.js";
 import { HomeAssistantWebSocketClient } from "./home-assistant/client.js";
 import { HomeAssistantStateStore } from "./home-assistant/state-store.js";
 import { VictoriaMetricsClient } from "./metrics.js";
+import { UpdateService } from "./updates.js";
 
 const config = loadConfig();
 const database = openDatabase(config.dataDirectory);
@@ -17,6 +18,7 @@ const application = createApplication(database, config.webDirectory, {
   homeAssistantStore,
   metricsClient,
   connectionSettings,
+  updates: new UpdateService(config.dataDirectory, resolveRepositoryRoot(), config.mode === "production"),
 });
 homeAssistantClient.start();
 metricsClient.start();

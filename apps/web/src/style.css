@@ -131,7 +131,7 @@ h1, h2, p { margin-top: 0; }
 .notice { margin-bottom: 16px; }
 .settings-dialog { width: min(820px, calc(100% - 32px)); max-height: min(92vh, 980px); padding: 0; border: 1px solid #506159; border-radius: 14px; color: #e6eeeb; background: #1c2622; box-shadow: 0 24px 90px #0009; }
 .settings-dialog::backdrop { background: #050a08c9; }
-.settings-dialog form { padding: 28px; }
+.settings-dialog form, .dialog-body { padding: 28px; }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 fieldset { margin: 22px 0 0; padding: 18px; border: 1px solid #425249; border-radius: 10px; }
 legend { padding: 0 8px; color: #e2eee6; font-size: 1rem; font-weight: 650; }
@@ -176,3 +176,6 @@ textarea { resize: vertical; }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; } .flow-active { animation: none; }
 }
+
+.entity-card--switch { cursor: pointer; text-align: left; font: inherit; color: inherit; }
+.entity-card--switch:disabled { cursor: default; opacity: 0.6; }

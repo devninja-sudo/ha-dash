@@ -62,6 +62,8 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
   private authenticated = false;
   private reconnectAttempt = 0;
   private nextRequestId = 1;
+  private nextServiceId = 1_000_000;
+  private readonly pendingServices = new Map<number, { resolve: () => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
   private status: HomeAssistantStatus = { status: "disconnected" };
   private readonly statusListeners = new Set<(status: HomeAssistantStatus) => void>();
 
@@ -101,8 +103,34 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
     });
   }
 
-  async callService(_domain: string, _service: string, _data: Record<string, unknown>): Promise<void> {
-    throw new Error("Home Assistant service calls are not enabled in read-only mode");
+  async callService(domain: string, service: string, data: Record<string, unknown>): Promise<void> {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN || this.status.status !== "connected") {
+      throw new Error("Home Assistant is not connected");
+    }
+    const id = this.nextServiceId++;
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingServices.delete(id);
+        reject(new Error("Home Assistant did not answer in time"));
+      }, 10_000);
+      this.pendingServices.set(id, { resolve, reject, timer });
+      socket.send(JSON.stringify({ id, type: "call_service", domain, service, target: data }));
+    });
+  }
+
+  private settleService(id: number, error?: Error): boolean {
+    const pending = this.pendingServices.get(id);
+    if (!pending) return false;
+    clearTimeout(pending.timer);
+    this.pendingServices.delete(id);
+    if (error) pending.reject(error);
+    else pending.resolve();
+    return true;
+  }
+
+  private failPendingServices(): void {
+    for (const id of [...this.pendingServices.keys()]) this.settleService(id, new Error("Home Assistant connection lost"));
   }
 
   start(): void {
@@ -241,6 +269,11 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
       return;
     }
 
+    if (typeof message.id === "number" && this.settleService(
+      message.id,
+      message.success === true ? undefined : new Error("Home Assistant rejected the service call"),
+    )) return;
+
     if (typeof message.id === "number" && message.success === true) {
       if (message.id === 1) {
         this.handleStateSnapshot(message.result);
@@ -364,6 +397,7 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
   }
 
   private setStatus(status: HomeAssistantStatus): void {
+    if (status.status !== "connected") this.failPendingServices();
     this.status = status;
     for (const listener of this.statusListeners) listener(status);
   }

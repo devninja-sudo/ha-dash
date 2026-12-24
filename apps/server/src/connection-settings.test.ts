@@ -68,3 +68,11 @@ test("connections API validates input and rejects cross-origin writes", async ()
     rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("protocol only accepts allowlisted switch commands", async () => {
+  const { clientMessageSchema } = await import("../../../shared/protocol.js");
+  const base = { type: "ha.call_service", protocolVersion: 1, requestId: "r1" };
+  assert.equal(clientMessageSchema.safeParse({ ...base, entityId: "light.lamp", service: "toggle" }).success, true);
+  assert.equal(clientMessageSchema.safeParse({ ...base, entityId: "lock.door", service: "toggle" }).success, false);
+  assert.equal(clientMessageSchema.safeParse({ ...base, entityId: "light.lamp", service: "reload" }).success, false);
+});

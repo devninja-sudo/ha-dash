@@ -50,6 +50,10 @@ export function useDashboard() {
     });
   }, []);
 
+  const callService = useCallback(async (entityId: string, service: "turn_on" | "turn_off" | "toggle") => {
+    await dashboardRequest({ type: "ha.call_service", entityId, service }, "ha-service");
+  }, [dashboardRequest]);
+
   const refreshDashboards = useCallback(async () => {
     const response = await dashboardRequest({ type: "dashboard.list.request" }, "dashboard-list");
     if (response.type !== "dashboard.list") throw new Error("Unerwartete Dashboard-Liste");
@@ -202,7 +206,7 @@ export function useDashboard() {
         if (message.type === "ha.status") setHaStatus(message.status);
         if (message.type === "metrics.status") setMetricsStatus(message.status);
         if (message.type === "dashboard.config" || message.type === "dashboard.saved" ||
-          message.type === "dashboard.list" || message.type === "dashboard.deleted") {
+          message.type === "dashboard.list" || message.type === "dashboard.deleted" || message.type === "ha.service_result") {
           const pending = pendingDashboardRef.current.get(message.requestId);
           if (pending) {
             window.clearTimeout(pending.timer);
@@ -227,7 +231,9 @@ export function useDashboard() {
           if (dashboardPending) {
             window.clearTimeout(dashboardPending.timer);
             pendingDashboardRef.current.delete(message.requestId);
-            dashboardPending.reject(new Error(message.code === "DASHBOARD_CONFLICT"
+            dashboardPending.reject(new Error(message.requestId.startsWith("ha-service-")
+              ? "Schaltbefehl fehlgeschlagen. Ist Home Assistant verbunden und erlaubt der Token das Schalten?"
+              : message.code === "DASHBOARD_CONFLICT"
               ? "Das Dashboard wurde zwischenzeitlich geändert. Bitte Änderungen sichern und die Seite neu laden."
               : "Die Dashboard-Konfiguration konnte nicht gespeichert werden."));
             if (message.requestId.startsWith("dashboard-get-")) {
@@ -268,6 +274,7 @@ export function useDashboard() {
     };
   }, [requestDashboardConfig, refreshDashboards]);
   return {
+    callService,
     connection,
     haStatus,
     metricsStatus,

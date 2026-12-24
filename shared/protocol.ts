@@ -17,6 +17,7 @@ export const errorCodeSchema = z.enum([
   "DASHBOARD_CONFLICT",
   "HA_NOT_CONFIGURED",
   "HA_UNAVAILABLE",
+  "HA_SERVICE_FAILED",
   "VM_DISABLED",
   "VM_UNAVAILABLE",
   "VM_TIMEOUT",
@@ -119,6 +120,15 @@ export const metricsCancelSchema = z.object({
   targetRequestId: requestIdSchema,
 }).strict();
 
+export const SWITCHABLE_DOMAINS = ["light", "switch", "input_boolean", "fan"] as const;
+export const haCallServiceSchema = z.object({
+  type: z.literal("ha.call_service"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  entityId: z.string().regex(new RegExp(`^(${SWITCHABLE_DOMAINS.join("|")})\\.[a-z0-9_]{1,128}$`)),
+  service: z.enum(["turn_on", "turn_off", "toggle"]),
+}).strict();
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   clientPingSchema,
   snapshotRequestSchema,
@@ -128,6 +138,7 @@ export const clientMessageSchema = z.discriminatedUnion("type", [
   dashboardDeleteSchema,
   metricsRequestSchema,
   metricsCancelSchema,
+  haCallServiceSchema,
 ]);
 
 export const serverHelloSchema = z.object({
@@ -261,6 +272,13 @@ export const serverMetricsStatusSchema = z.object({
   status: z.enum(["disabled", "connecting", "connected", "error"]),
 }).strict();
 
+export const serverHaServiceResultSchema = z.object({
+  type: z.literal("ha.service_result"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  sequence: sequenceSchema,
+}).strict();
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   serverHelloSchema,
   serverPongSchema,
@@ -276,6 +294,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   serverHaStateChangedSchema,
   serverMetricsResultSchema,
   serverMetricsStatusSchema,
+  serverHaServiceResultSchema,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

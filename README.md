@@ -1,6 +1,6 @@
 # ha-dash
 
-Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Schaltbefehle fehlen.
+Ein lokal betriebenes, erweiterbares Smart-Home-Dashboard mit Home Assistant als primärer Datenquelle. Das Repository enthält ein React-/TypeScript-Frontend, einen TypeScript-Backend-HTTP-/WebSocket-Server und eine lokale SQLite-Datenbank. Home Assistant und VictoriaMetrics sind serverseitig lesend angebunden. Dashboard-Konfiguration und Rasterbearbeitung sind vorhanden; Lampen und Schalter können direkt im Dashboard geschaltet werden; der Dialog **Updates** zeigt Version und Update-Status.
 
 ![ha-dash Dashboard (Beispielansicht ohne konfigurierte Datenquellen)](docs/images/dashboard.png)
 
@@ -130,7 +130,7 @@ Konfigurationen werden gegen Überschreiben geschützt: bei einem Konflikt die
 eigenen Eingaben sichern und die Seite neu laden. Keine Zugangsdaten oder
 vertraulichen Werte in die PromQL-Konfiguration eintragen. Ohne konfigurierte
 Sensoren beziehungsweise erreichbare Datenquellen zeigt das Dashboard
-entsprechende Hinweise statt Beispielwerten. HA-Schaltbefehle sind noch nicht implementiert.
+entsprechende Hinweise statt Beispielwerten. HA-Schaltbefehle sind auf `light`, `switch`, `input_boolean` und `fan` (ein/aus/umschalten) beschränkt.
 
 ## Verzeichnisstruktur
 

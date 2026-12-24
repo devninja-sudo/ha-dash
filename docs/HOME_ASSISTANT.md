@@ -4,7 +4,7 @@
 
 Home Assistant ist die primäre Read-only-Datenquelle. Das Backend-Modul `apps/server/src/home-assistant/client.ts` nutzt die offizielle Home-Assistant-WebSocket-API. `apps/server/src/home-assistant/state-store.ts` hält die aktuellen Zustände im Arbeitsspeicher. Das Frontend erhält Daten ausschließlich über das ha-dash-Backend.
 
-Diese Phase implementiert nur Lesen und Live-Verteilung von Entitätszuständen. Keine Dienste werden aufgerufen und keine Schaltbefehle werden akzeptiert.
+Diese Phase implementiert nur Lesen und Live-Verteilung von Entitätszuständen. Einzige Ausnahme sind Schaltbefehle (`ha.call_service`) für `light`, `switch`, `input_boolean` und `fan` mit `turn_on`, `turn_off`, `toggle`; alles andere wird vom Protokoll abgelehnt. Der HA-Token muss das Schalten erlauben (Standard bei Langzeit-Zugriffstoken). Im Dashboard sind passende Karten im Anzeigemodus antippbar.
 
 ## Verbindung
 
@@ -51,8 +51,8 @@ Das Dashboard-Protokoll bleibt auf Version 1. Neue Typen werden über dieselben 
 Das Touch-Frontend zeigt ausgewählte Entitäten und Energie-Leistungssensoren
 aus diesem Snapshot und den State-Change-Ereignissen. Die Zuordnung erfolgt
 browserlokal über **Dashboard einrichten**. Bei unterbrochener HA-Verbindung
-werden alte Messwerte nicht als aktuell angezeigt. Es werden weiterhin keine
-HA-Dienste oder Schaltbefehle aufgerufen.
+werden alte Messwerte nicht als aktuell angezeigt. Außer den oben genannten
+Schaltbefehlen werden keine HA-Dienste aufgerufen.
 
 ## Serverkonfiguration
 
