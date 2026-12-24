@@ -8,6 +8,7 @@ import { InfoWidget } from "./InfoWidget.js";
 import { readConfig, type DashboardConfig } from "./dashboard-config.js";
 import { Icon } from "./icons.js";
 import { ConnectionsDialog } from "./ConnectionsDialog.js";
+import { UpdateDialog } from "./UpdateDialog.js";
 import { SettingsDialog } from "./SettingsDialog.js";
 import { useDashboard } from "./use-dashboard.js";
 
@@ -26,6 +27,7 @@ export function App() {
   const [saved, setSaved] = useState(() => readConfig({ getItem: (key) => window.localStorage.getItem(key) }));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
   const [editing, setEditing] = useState(false);
   const [editRevision, setEditRevision] = useState<string | null>(null);
   const [draft, setDraft] = useState<DashboardConfig | null>(null);
@@ -187,6 +189,9 @@ export function App() {
         {firstEntities && <a className="nav-link" href="#devices"><Icon name="devices" /><span>Entitäten</span></a>}
       </nav>
       <div className="sidebar-bottom">
+        <button className="nav-link" onClick={() => setUpdatesOpen(true)}>
+          <Icon name="chart" /><span>Updates</span>
+        </button>
         <button className="nav-link" onClick={() => setConnectionsOpen(true)}>
           <Icon name="devices" /><span>Verbindungen</span>
         </button>
@@ -231,7 +236,7 @@ export function App() {
             const onConfigure = editing ? openSettings : undefined;
             const content = widget.type === "energy" ? <EnergyWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEnergy?.id === widget.id ? "energy" : undefined} />
               : widget.type === "chart" ? <ChartWidget config={widget} connection={dashboard.connection} metricsStatus={dashboard.metricsStatus} requestRange={dashboard.requestRange} onConfigure={onConfigure} anchor={firstChart?.id === widget.id ? "history" : undefined} />
-                : widget.type === "entities" ? <EntityWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />
+                : widget.type === "entities" ? <EntityWidget config={widget} entities={entities} connected={haConnected} onToggle={dashboard.callService} onConfigure={onConfigure} anchor={firstEntities?.id === widget.id ? "devices" : undefined} />
                   : <InfoWidget config={widget} onConfigure={onConfigure} />;
             if (!widget.layout || (positioned.error && !draft)) return <div key={widget.id}>{content}</div>;
             return <GridItem key={widget.id} position={widget.layout} editing={editing && !dashboardBusy}
@@ -240,6 +245,7 @@ export function App() {
         </div></div>
       </div>
     </main>
+    {updatesOpen && <UpdateDialog onClose={() => setUpdatesOpen(false)} />}
     {connectionsOpen && <ConnectionsDialog haStatus={dashboard.haStatus} metricsStatus={dashboard.metricsStatus} onClose={() => setConnectionsOpen(false)} />}
     {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
   </div>;

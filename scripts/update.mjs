@@ -281,6 +281,11 @@ async function backupConfiguration(source, destination) {
     throw error;
   }
   await cp(source, destination, { recursive: true, preserveTimestamps: true });
+  await cp(join(dataDirectory, "connections.json"), join(destination, "connections.json"), { preserveTimestamps: true }).catch(
+    (error) => {
+      if (error?.code !== "ENOENT") throw error;
+    },
+  );
 }
 
 async function restoreDatabase(source) {
@@ -326,9 +331,35 @@ async function systemctl(action) {
   await execFile("systemctl", [action, serviceName], { timeout: 60_000 });
 }
 
+async function ensureRequestUnit() {
+  // Installations created before the manual "check now" button lack the path unit.
+  const unit = "/etc/systemd/system/ha-dash-update.path";
+  try {
+    await access(unit);
+    return;
+  } catch {
+    // Not installed yet.
+  }
+  try {
+    await copyFile(join(currentPath, "deploy/systemd/ha-dash-update.path"), unit);
+    await execFile("systemctl", ["daemon-reload"]);
+    await execFile("systemctl", ["enable", "--now", "ha-dash-update.path"]);
+    log("Installed manual update trigger");
+  } catch (error) {
+    log(`Could not install manual update trigger: ${String(error)}`);
+  }
+}
+
 async function main() {
   if (!runningUnderTests && process.getuid?.() !== 0) {
     throw new Error("The system update service must run as root");
+  }
+  await rm(join(dataDirectory, "update-request"), { force: true });
+  if (!runningUnderTests) {
+    await writeStatus(join(dataDirectory, "update-status.json"), {
+      status: "checking",
+      startedAt: new Date().toISOString(),
+    });
   }
   const configuration = await loadConfiguration();
   const token = await loadToken();
@@ -336,6 +367,7 @@ async function main() {
   log(`Resolved ${configuration.repository} ${configuration.channel} ${target.ref} to ${target.revision}`);
   if (await isCurrentRevision(target.revision)) {
     log("Installed version is already current");
+    if (!runningUnderTests) await ensureRequestUnit();
     await writeStatus(join(dataDirectory, "update-status.json"), {
       status: "up-to-date",
       version: target.revision,
@@ -344,6 +376,9 @@ async function main() {
     return;
   }
 
+  if (!runningUnderTests) {
+    await writeStatus(join(dataDirectory, "update-status.json"), { status: "updating", startedAt: new Date().toISOString() });
+  }
   const candidatePath = await prepareVersion(target);
   const operations = {
     readCurrentTarget,
@@ -367,6 +402,7 @@ async function main() {
     operations,
   });
   log("Update completed successfully");
+  if (!runningUnderTests) await ensureRequestUnit();
 }
 
 main().catch((error) => {

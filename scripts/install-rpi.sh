@@ -166,6 +166,7 @@ fi
 install -o root -g root -m 0644 deploy/systemd/ha-dash.service /etc/systemd/system/ha-dash.service
 install -o root -g root -m 0644 deploy/systemd/ha-dash-update.service /etc/systemd/system/ha-dash-update.service
 install -o root -g root -m 0644 deploy/systemd/ha-dash-update.timer /etc/systemd/system/ha-dash-update.timer
+install -o root -g root -m 0644 deploy/systemd/ha-dash-update.path /etc/systemd/system/ha-dash-update.path
 systemd_dropin=/etc/systemd/system/ha-dash-update.timer.d
 install -d -m 0755 "$systemd_dropin"
 cat > "$systemd_dropin/interval.conf" <<EOF
@@ -185,7 +186,7 @@ fi
 
 systemctl daemon-reload
 systemctl enable --now ha-dash.service
-systemctl enable --now ha-dash-update.timer
+systemctl enable --now ha-dash-update.timer ha-dash-update.path
 for attempt in $(seq 1 30); do
   if curl --silent --fail http://127.0.0.1:3001/api/health >/dev/null; then
     break

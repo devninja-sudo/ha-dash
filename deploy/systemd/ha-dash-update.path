@@ -1,0 +1,9 @@
+[Unit]
+Description=Manual ha-dash update check requested from the dashboard
+
+[Path]
+PathExists=/var/lib/ha-dash/update-request
+Unit=ha-dash-update.service
+
+[Install]
+WantedBy=multi-user.target
