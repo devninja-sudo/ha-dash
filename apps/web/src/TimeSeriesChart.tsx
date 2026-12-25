@@ -1,9 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import * as echarts from "echarts/core";
 import { BarChart, LineChart } from "echarts/charts";
 import { GridComponent, TooltipComponent } from "echarts/components";
 import { CanvasRenderer } from "echarts/renderers";
 import type { MetricsResult } from "../../../shared/protocol.js";
+import { useEChart } from "./use-echart.js";
 import type { ChartConfig } from "./dashboard-config.js";
 import { seriesName } from "./values.js";
 
@@ -11,16 +12,7 @@ echarts.use([LineChart, BarChart, GridComponent, TooltipComponent, CanvasRendere
 type SeriesResult = Extract<MetricsResult, { kind: "series" }>;
 
 export default function TimeSeriesChart({ result, config }: { result: SeriesResult; config: ChartConfig }) {
-  const container = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
-  useEffect(() => {
-    if (!container.current) return;
-    const chart = echarts.init(container.current, undefined, { renderer: "canvas" });
-    chartRef.current = chart;
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(container.current);
-    return () => { observer.disconnect(); chart.dispose(); chartRef.current = null; };
-  }, []);
+  const { container, chartRef } = useEChart();
   useEffect(() => {
     const chart = chartRef.current;
     if (!chart) return;

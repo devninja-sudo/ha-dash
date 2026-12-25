@@ -34,7 +34,7 @@ Diese Regeln gelten für alle Änderungen an diesem Repository.
 - TypeScript ist strikt konfiguriert. Bevorzuge genaue Typen, `unknown` plus Guards und schmale Schnittstellen gegenüber `any` oder Typumgehungen.
 - Komponenten und Module klein sowie zuständigkeitsbezogen halten. Keine vorsorglichen Abstraktionsschichten ohne konkreten Bedarf.
 - Touch ist ein primäres Eingabemittel: ausreichend große Ziele, sichtbare Zustände und keine Hover-only-Interaktionen. Dashboard-Layout zielt auf 1920 × 1080, muss aber auch kleinere Browserfenster berücksichtigen.
-- Dashboardkonfigurationen müssen serverseitig in SQLite gespeichert werden; Browser-Speicher ist nur für die Übernahme älterer Installationen zulässig.
+- Dashboardkonfigurationen müssen serverseitig in SQLite gespeichert werden; Browser-Speicher wird dafür nicht verwendet.
 - Neue Logik muss testbar sein. Tests verwenden temporäre Datenverzeichnisse und dürfen keine Benutzerdaten verändern.
 - Dokumentation bei Architektur-, Schema-, Konfigurations- oder Betriebsänderungen im selben Änderungssatz aktualisieren.
 

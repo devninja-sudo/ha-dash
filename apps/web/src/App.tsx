@@ -6,7 +6,7 @@ import { EntityWidget } from "./EntityWidget.js";
 import { EnergyWidget } from "./EnergyWidget.js";
 import { GridItem } from "./GridItem.js";
 import { InfoWidget } from "./InfoWidget.js";
-import { newWidget, readConfig, type DashboardConfig, type WidgetConfig } from "./dashboard-config.js";
+import { defaultConfig, newWidget, type DashboardConfig, type WidgetConfig } from "./dashboard-config.js";
 import { Icon } from "./icons.js";
 import { ConnectionsDialog } from "./ConnectionsDialog.js";
 import { UpdateDialog } from "./UpdateDialog.js";
@@ -26,7 +26,6 @@ function Clock() {
 
 export function App() {
   const dashboard = useDashboard();
-  const [saved, setSaved] = useState(() => readConfig({ getItem: (key) => window.localStorage.getItem(key) }));
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [connectionsOpen, setConnectionsOpen] = useState(false);
   const [updatesOpen, setUpdatesOpen] = useState(false);
@@ -42,7 +41,7 @@ export function App() {
   const [renameValue, setRenameValue] = useState("");
   const [dashboardBusy, setDashboardBusy] = useState(false);
   const [dashboardError, setDashboardError] = useState("");
-  const persistedConfig = dashboard.dashboardConfig ?? saved.config;
+  const persistedConfig = dashboard.dashboardConfig ?? defaultConfig;
   const positioned = useMemo(() => {
     try { return { config: positionWidgets(persistedConfig), error: "" }; }
     catch (error) { return { config: persistedConfig, error: error instanceof Error ? error.message : "Das Raster konnte nicht erstellt werden." }; }
@@ -64,8 +63,7 @@ export function App() {
     setDashboardBusy(true);
     setDashboardError("");
     try {
-      const persisted = await dashboard.saveDashboardConfig(draft, editRevision);
-      if (dashboard.dashboardId === "default") setSaved({ config: persisted });
+      await dashboard.saveDashboardConfig(draft, editRevision);
       setDraft(null);
       setEditing(false);
     } catch (error) {
@@ -231,7 +229,6 @@ export function App() {
         <Clock />
       </header>
       <div className="content">
-        {!dashboard.dashboardConfig && saved.error && <div className="notice" role="alert">{saved.error}</div>}
         {dashboard.dashboardConfigError && <div className="notice" role="alert">{dashboard.dashboardConfigError}</div>}
         {dashboardError && <div className="notice" role="alert">{dashboardError}</div>}
         {positioned.error && !editing && <div className="notice" role="alert">{positioned.error} Bitte Konfiguration überprüfen.</div>}

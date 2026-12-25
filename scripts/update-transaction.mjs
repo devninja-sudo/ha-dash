@@ -73,7 +73,7 @@ export async function activateVersion({
   }
 }
 
-async function writeStatus(path, status, operations) {
+export async function writeStatus(path, status, operations = {}) {
   await mkdir(dirname(path), { recursive: true, mode: 0o700 });
   const temporaryPath = `${path}.tmp`;
   await writeFile(temporaryPath, `${JSON.stringify(status, null, 2)}\n`, { mode: 0o600 });
