@@ -1,23 +1,15 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import * as echarts from "echarts/core";
 import { GaugeChart as EChartsGauge } from "echarts/charts";
 import { CanvasRenderer } from "echarts/renderers";
 import { gaugeSegments } from "../../../shared/thresholds.js";
+import { useEChart } from "./use-echart.js";
 import type { GaugeConfig } from "./dashboard-config.js";
 
 echarts.use([EChartsGauge, CanvasRenderer]);
 
 export default function GaugeChart({ config, value, unit }: { config: GaugeConfig; value: number; unit: string }) {
-  const container = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<echarts.ECharts | null>(null);
-  useEffect(() => {
-    if (!container.current) return;
-    const chart = echarts.init(container.current, undefined, { renderer: "canvas" });
-    chartRef.current = chart;
-    const observer = new ResizeObserver(() => chart.resize());
-    observer.observe(container.current);
-    return () => { observer.disconnect(); chart.dispose(); chartRef.current = null; };
-  }, []);
+  const { container, chartRef } = useEChart();
   useEffect(() => {
     chartRef.current?.setOption({
       animation: false,

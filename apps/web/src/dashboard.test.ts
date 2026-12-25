@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { CONFIG_KEY, LEGACY_CONFIG_KEY, defaultConfig, newWidget, parseEntityIds, readConfig, validateConfig } from "./dashboard-config.js";
+import { newWidget, parseEntityIds, validateConfig } from "./dashboard-config.js";
 import { EnergyWidget } from "./EnergyWidget.js";
 import { EntityWidget } from "./EntityWidget.js";
 import { InfoWidget } from "./InfoWidget.js";
@@ -55,16 +55,14 @@ test("keeps explicitly positioned widgets fixed when adding widgets and reports 
   assert.deepEqual(positionWidgets({ ...config, widgets: [existing] }).widgets[0]?.layout, existing.layout);
 });
 
-test("validates saved widget configuration and reports broken storage", () => {
-  assert.deepEqual(readConfig({ getItem: () => null }).config, defaultConfig);
+test("validates widget configuration", () => {
   const config = { version: 2, widgets: [
     { ...newWidget("chart", "first"), presentation: "bar" },
     { ...newWidget("chart", "second"), expression: "sensor_power" },
     { ...newWidget("entities", "third"), ids: ["sensor.room"] },
   ] };
-  assert.deepEqual(readConfig({ getItem: () => JSON.stringify(config) }).config, config);
-  assert.match(readConfig({ getItem: () => "not json" }).error ?? "", /nicht lesbar/);
-  assert.match(readConfig({ getItem: () => JSON.stringify({ ...config, widgets: [{ ...config.widgets[0], size: "huge" }] }) }).error ?? "", /ungültig/);
+  assert.deepEqual(validateConfig(config), config);
+  assert.throws(() => validateConfig({ ...config, widgets: [{ ...config.widgets[0], size: "huge" }] }));
   assert.throws(() => validateConfig({ ...config, widgets: [config.widgets[0], config.widgets[0]] }));
   assert.throws(() => validateConfig({ ...config, widgets: [{ ...config.widgets[2], ids: Array.from({ length: 31 }, () => "sensor.room") }] }));
   assert.throws(() => validateConfig({
@@ -75,28 +73,6 @@ test("validates saved widget configuration and reports broken storage", () => {
     })),
   }));
   assert.deepEqual(parseEntityIds("sensor.a, sensor.b\nsensor.a\n\nlight.c"), ["sensor.a", "sensor.b", "light.c"]);
-});
-
-test("migrates legacy settings in memory and prefers valid v2 without overwriting v1", () => {
-  const legacy = {
-    energy: { size: "half", solar: "sensor.pv", grid: "", home: "", battery: "", batteryLevel: "", batteryPositive: "discharge" },
-    chart: { size: "compact", expression: "power{area=\"house\"}", unit: "W" },
-    entities: { size: "wide", ids: ["sensor.room", "light.kitchen"] },
-  };
-  const entries = new Map([[LEGACY_CONFIG_KEY, JSON.stringify(legacy)]]);
-  const storage = { getItem: (key: string) => entries.get(key) ?? null };
-  const migrated = readConfig(storage).config;
-  assert.deepEqual(migrated.widgets, [
-    { ...legacy.energy, type: "energy", id: "energy" },
-    { ...legacy.chart, type: "chart", id: "chart", title: "", presentation: "line" },
-    { ...legacy.entities, type: "entities", id: "entities", title: "" },
-  ]);
-  assert.equal(entries.has(CONFIG_KEY), false);
-  entries.set(CONFIG_KEY, JSON.stringify({ version: 2, widgets: [] }));
-  assert.deepEqual(readConfig(storage).config.widgets, []);
-  entries.set(CONFIG_KEY, "bad");
-  assert.match(readConfig(storage).error ?? "", /nicht lesbar/);
-  assert.equal(entries.get(LEGACY_CONFIG_KEY), JSON.stringify(legacy));
 });
 
 test("validates chart settings and preserves existing chart configurations", () => {

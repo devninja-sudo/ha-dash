@@ -19,7 +19,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { activateVersion } from "./update-transaction.mjs";
+import { activateVersion, writeStatus as writeStatusFile } from "./update-transaction.mjs";
 
 const execFile = promisify(execFileCallback);
 const root = resolve(process.env.HA_DASH_INSTALL_ROOT ?? "/opt/ha-dash");
@@ -319,13 +319,8 @@ async function waitForHealth() {
   return false;
 }
 
-async function writeStatus(path, status) {
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  const temporaryPath = `${path}.tmp`;
-  await writeFile(temporaryPath, `${JSON.stringify(status, null, 2)}\n`, { mode: 0o600 });
-  await rename(temporaryPath, path);
-  await execFile("chown", ["ha-dash:ha-dash", path]);
-}
+const setStatusOwnership = (path) => execFile("chown", ["ha-dash:ha-dash", path]);
+const writeStatus = (path, status) => writeStatusFile(path, status, { setStatusOwnership });
 
 async function systemctl(action) {
   await execFile("systemctl", [action, serviceName], { timeout: 60_000 });
@@ -390,7 +385,7 @@ async function main() {
     atomicSwitch,
     removeCurrent: (path) => rm(path, { force: true }),
     waitForHealth,
-    setStatusOwnership: (path) => execFile("chown", ["ha-dash:ha-dash", path]),
+    setStatusOwnership,
     log,
   };
   await activateVersion({
