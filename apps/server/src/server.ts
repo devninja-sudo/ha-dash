@@ -403,6 +403,7 @@ export function createApplication(
             "metrics.request",
             "metrics.cancel",
             "ha.call_service",
+            "ha.areas.request",
           ].includes(rawObject.type);
 
         sendServerMessage(webSocket, {
@@ -648,6 +649,15 @@ export function createApplication(
         }).finally(() => activeMetrics.delete(requestId));
         pendingMetrics.add(task);
         void task.finally(() => pendingMetrics.delete(task));
+        return;
+      }
+
+      if (parsed.data.type === "ha.areas.request") {
+        const { requestId } = parsed.data;
+        const client = options.homeAssistantClient;
+        void (client ? client.getEntityAreas() : Promise.resolve({})).then((areas) => {
+          sendServerMessage(webSocket, { type: "ha.areas", protocolVersion: PROTOCOL_VERSION, requestId, sequence: 0, areas });
+        });
         return;
       }
 

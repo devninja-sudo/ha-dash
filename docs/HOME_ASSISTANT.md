@@ -6,6 +6,8 @@ Home Assistant ist die primäre Read-only-Datenquelle. Das Backend-Modul `apps/s
 
 Diese Phase implementiert nur Lesen und Live-Verteilung von Entitätszuständen. Einzige Ausnahme sind Befehle (`ha.call_service`) aus einer festen Allowlist: `light`/`switch`/`input_boolean`/`fan` (`turn_on`, `turn_off`, `toggle`), `scene`/`script` (`turn_on`), `button`/`input_button` (`press`), `cover` (`open_cover`, `close_cover`, `stop_cover`), `select`/`input_select` (`select_option`, nur Optionen der Entität) und `number`/`input_number` (`set_value`, innerhalb min/max; im Dashboard per −/+ um `step`). `climate` (`set_temperature` innerhalb `min_temp`/`max_temp`, `set_hvac_mode` nur aus `hvac_modes`) und `media_player` (`media_play_pause`, `media_previous_track`, `media_next_track`, `volume_up`, `volume_down`). Alles andere wird abgelehnt. Der HA-Token muss das Schalten erlauben (Standard bei Langzeit-Zugriffstoken). Im Dashboard sind passende Karten im Anzeigemodus antippbar.
 
+Für den Raumfilter der Entitätssuche liest das Backend ausschließlich lesend `config/area_registry/list`, `config/device_registry/list` und `config/entity_registry/list` (Ergebnis 5 Minuten gecacht; Frontend-Nachricht `ha.areas.request` → `ha.areas` mit Entitäts-ID → Raumname). Liefert HA die Registries nicht (z. B. Token ohne Admin-Rechte), bleibt die Antwort leer und das Frontend blendet den Raumfilter aus; die Suche funktioniert weiterhin.
+
 ## Verbindung
 
 Nach dem Öffnen der WebSocket-Verbindung:

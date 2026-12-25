@@ -64,6 +64,8 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
   private nextRequestId = 1;
   private nextServiceId = 1_000_000;
   private readonly pendingServices = new Map<number, { resolve: () => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  private readonly pendingRegistry = new Map<number, { resolve: (result: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout }>();
+  private areaCache: { at: number; value: Record<string, string> } | undefined;
   private status: HomeAssistantStatus = { status: "disconnected" };
   private readonly statusListeners = new Set<(status: HomeAssistantStatus) => void>();
 
@@ -119,6 +121,70 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
     });
   }
 
+  /** Entitäts-ID → Raumname aus den HA-Registries (Entität, sonst Gerät). Leer, wenn HA sie nicht herausgibt. */
+  async getEntityAreas(): Promise<Record<string, string>> {
+    if (this.areaCache && Date.now() - this.areaCache.at < 5 * 60_000) return this.areaCache.value;
+    try {
+      const [areas, devices, entities] = await Promise.all([
+        this.registryList("config/area_registry/list"),
+        this.registryList("config/device_registry/list"),
+        this.registryList("config/entity_registry/list"),
+      ]);
+      const record = (value: unknown): Record<string, unknown> => value && typeof value === "object" ? value as Record<string, unknown> : {};
+      const names = new Map<string, string>();
+      for (const area of areas) {
+        const { area_id, name } = record(area);
+        if (typeof area_id === "string" && typeof name === "string") names.set(area_id, name);
+      }
+      const deviceAreas = new Map<string, string>();
+      for (const device of devices) {
+        const { id, area_id } = record(device);
+        if (typeof id === "string" && typeof area_id === "string") deviceAreas.set(id, area_id);
+      }
+      const value: Record<string, string> = {};
+      for (const entity of entities) {
+        const { entity_id, area_id, device_id } = record(entity);
+        if (typeof entity_id !== "string") continue;
+        const areaId = typeof area_id === "string" ? area_id : typeof device_id === "string" ? deviceAreas.get(device_id) : undefined;
+        const name = areaId ? names.get(areaId) : undefined;
+        if (name) value[entity_id] = name;
+      }
+      this.areaCache = { at: Date.now(), value };
+      return value;
+    } catch {
+      return {};
+    }
+  }
+
+  private registryList(type: string): Promise<unknown[]> {
+    const socket = this.socket;
+    if (!socket || socket.readyState !== WebSocket.OPEN || this.status.status !== "connected") {
+      return Promise.reject(new Error("Home Assistant is not connected"));
+    }
+    const id = this.nextServiceId++;
+    return new Promise<unknown>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pendingRegistry.delete(id);
+        reject(new Error("Home Assistant did not answer in time"));
+      }, 10_000);
+      this.pendingRegistry.set(id, { resolve, reject, timer });
+      socket.send(JSON.stringify({ id, type }));
+    }).then((result) => {
+      if (!Array.isArray(result)) throw new Error("Unexpected registry response");
+      return result;
+    });
+  }
+
+  private settleRegistry(id: number, result: unknown, error?: Error): boolean {
+    const pending = this.pendingRegistry.get(id);
+    if (!pending) return false;
+    clearTimeout(pending.timer);
+    this.pendingRegistry.delete(id);
+    if (error) pending.reject(error);
+    else pending.resolve(result);
+    return true;
+  }
+
   private settleService(id: number, error?: Error): boolean {
     const pending = this.pendingServices.get(id);
     if (!pending) return false;
@@ -130,6 +196,7 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
   }
 
   private failPendingServices(): void {
+    for (const id of [...this.pendingRegistry.keys()]) this.settleRegistry(id, undefined, new Error("Home Assistant connection lost"));
     for (const id of [...this.pendingServices.keys()]) this.settleService(id, new Error("Home Assistant connection lost"));
   }
 
@@ -174,6 +241,7 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
 
     this.authenticated = false;
+    this.areaCache = undefined;
     this.store.replaceSnapshot([]);
     this.setStatus({ status: "connecting" });
 
@@ -268,6 +336,10 @@ export class HomeAssistantWebSocketClient implements HomeAssistantDataSource {
       this.handleStateChangedEvent(message.event);
       return;
     }
+
+    if (typeof message.id === "number" && this.settleRegistry(
+      message.id, message.result, message.success === true ? undefined : new Error("Home Assistant rejected the registry request"),
+    )) return;
 
     if (typeof message.id === "number" && this.settleService(
       message.id,

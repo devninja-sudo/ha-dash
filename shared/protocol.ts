@@ -154,8 +154,15 @@ export const haCallServiceSchema = z.object({
   return message.option === undefined && message.value === undefined;
 });
 
+export const haAreasRequestSchema = z.object({
+  type: z.literal("ha.areas.request"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+}).strict();
+
 export const clientMessageSchema = z.discriminatedUnion("type", [
   clientPingSchema,
+  haAreasRequestSchema,
   snapshotRequestSchema,
   dashboardListRequestSchema,
   dashboardConfigRequestSchema,
@@ -304,6 +311,15 @@ export const serverHaServiceResultSchema = z.object({
   sequence: sequenceSchema,
 }).strict();
 
+/** Entitäts-ID → Raumname. Leer, wenn HA die Registry nicht liefert (z. B. fehlende Admin-Rechte). */
+export const serverHaAreasSchema = z.object({
+  type: z.literal("ha.areas"),
+  protocolVersion: protocolVersionSchema,
+  requestId: requestIdSchema,
+  sequence: sequenceSchema,
+  areas: z.record(z.string(), z.string()),
+}).strict();
+
 export const serverMessageSchema = z.discriminatedUnion("type", [
   serverHelloSchema,
   serverPongSchema,
@@ -320,6 +336,7 @@ export const serverMessageSchema = z.discriminatedUnion("type", [
   serverMetricsResultSchema,
   serverMetricsStatusSchema,
   serverHaServiceResultSchema,
+  serverHaAreasSchema,
 ]);
 
 export type ClientMessage = z.infer<typeof clientMessageSchema>;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { newWidget, parseEntityIds, validateConfig, type DashboardConfig, type EnergyConfig, type GaugeConfig, type WidgetConfig } from "./dashboard-config.js";
+import { EntitySearch } from "./EntitySearch.js";
 import { ThresholdEditor } from "./ThresholdEditor.js";
 import { ChartBuilderFields } from "./ChartBuilderFields.js";
 import { Icon } from "./icons.js";
@@ -9,11 +10,12 @@ import { entityName } from "./values.js";
 
 const names = { energy: "Energiefluss", chart: "Diagramm", gauge: "Anzeige", entities: "Entitäten", text: "Text", clock: "Uhr" } as const;
 
-export function SettingsDialog({ config, entities, metricsStatus, requestMetrics, onClose, onSave }: {
+export function SettingsDialog({ config, entities, metricsStatus, requestMetrics, requestAreas, onClose, onSave }: {
   config: DashboardConfig;
   entities: Record<string, Entity>;
   metricsStatus: MetricsStatus;
   requestMetrics: ReturnType<typeof useDashboard>["requestMetrics"];
+  requestAreas: () => Promise<Record<string, string>>;
   onClose: () => void;
   onSave: (value: DashboardConfig) => Promise<string | undefined>;
 }) {
@@ -22,10 +24,16 @@ export function SettingsDialog({ config, entities, metricsStatus, requestMetrics
   const [chartQueries, setChartQueries] = useState<Record<string, { expression: string; builder: ChartBuilder | undefined }>>(
     () => Object.fromEntries(config.widgets.flatMap((widget) => widget.type === "chart" ? [[widget.id, { expression: widget.expression, builder: widget.builder }]] : [])),
   );
+  const [areas, setAreas] = useState<Record<string, string>>({});
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const nextId = useRef(0);
+  useEffect(() => {
+    let active = true;
+    requestAreas().then((value) => { if (active) setAreas(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [requestAreas]);
   useEffect(() => {
     dialog.current?.showModal();
     return () => { dialog.current?.close(); };
@@ -100,8 +108,14 @@ export function SettingsDialog({ config, entities, metricsStatus, requestMetrics
     do { id = `widget-${Date.now()}-${++nextId.current}`; } while (widgets.some((widget) => widget.id === id));
     setWidgets((current) => [...current, newWidget(newType, id)]);
   };
-  const idInput = (widget: EnergyConfig | GaugeConfig, name: "entity" | "solar" | "grid" | "home" | "battery" | "batteryLevel", label: string) =>
-    <label>{label}<input name={`${widget.id}.${name}`} defaultValue={(widget as Record<string, unknown>)[name] as string} list="entity-options" maxLength={255} /></label>;
+  const idInput = (widget: EnergyConfig | GaugeConfig, name: "entity" | "solar" | "grid" | "home" | "battery" | "batteryLevel", label: string) => {
+    const current = (widget as Record<string, unknown>)[name] as string;
+    return <div className="entity-field">
+      <label>{label}<input key={current} name={`${widget.id}.${name}`} defaultValue={current} list="entity-options" maxLength={255} /></label>
+      <EntitySearch entities={entities} areas={areas} selected={current ? [current] : []}
+        onSelect={(entityId) => patchWidget(widget.id, { [name]: entityId })} />
+    </div>;
+  };
 
   return <dialog ref={dialog} className="settings-dialog" onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="settings-heading">
     <form onSubmit={save}>
@@ -153,7 +167,7 @@ export function SettingsDialog({ config, entities, metricsStatus, requestMetrics
         </>}
         {widget.type === "entities" && <>
           <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
-          <EntityPicker id={widget.id} initialIds={widget.ids} entities={entities}
+          <EntityPicker id={widget.id} initialIds={widget.ids} entities={entities} areas={areas}
             onIds={(ids) => patchWidget(widget.id, { ids })} />
           <fieldset className="threshold-fieldset"><legend>Schwellwerte der Kachel</legend>
             <p className="dialog-note">Gilt für alle numerischen Entitäten dieser Kachel (Farbe des Werts).</p>
@@ -205,21 +219,17 @@ export function SettingsDialog({ config, entities, metricsStatus, requestMetrics
   </dialog>;
 }
 
-function EntityPicker({ id, initialIds, entities, onIds }: { id: string; initialIds: string[]; entities: Record<string, Entity>; onIds: (ids: string[]) => void }) {
+function EntityPicker({ id, initialIds, entities, areas, onIds }: {
+  id: string; initialIds: string[]; entities: Record<string, Entity>; areas: Record<string, string>; onIds: (ids: string[]) => void;
+}) {
   const [text, setText] = useState(initialIds.join("\n"));
-  const [selected, setSelected] = useState("");
+  const selected = parseEntityIds(text);
   return <>
-    <label>Entität auswählen<select value={selected} onChange={(event) => setSelected(event.currentTarget.value)}>
-      <option value="">Entität wählen</option>
-      {Object.values(entities).sort((a, b) => entityName(a, a.entityId).localeCompare(entityName(b, b.entityId))).map((entity) =>
-        <option key={entity.entityId} value={entity.entityId}>{entityName(entity, entity.entityId)} ({entity.entityId})</option>)}
-    </select></label>
-    <button type="button" className="secondary-button" disabled={!selected} onClick={() => {
-      const next = [...new Set([...parseEntityIds(text), selected])];
+    <EntitySearch entities={entities} areas={areas} selected={selected} label="Entitäten suchen und hinzufügen" onSelect={(entityId) => {
+      const next = selected.includes(entityId) ? selected.filter((value) => value !== entityId) : [...selected, entityId];
       setText(next.join("\n"));
       onIds(next);
-      setSelected("");
-    }}>Entität hinzufügen</button>
+    }} />
     <label>Entitäts-IDs (Komma oder Zeilenumbruch)<textarea name={`${id}.ids`} rows={3} value={text} onChange={(event) => { setText(event.currentTarget.value); onIds(parseEntityIds(event.currentTarget.value)); }} /></label>
   </>;
 }

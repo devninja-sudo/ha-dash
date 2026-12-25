@@ -270,6 +270,6 @@ export function App() {
       onClose={() => setDashboardsOpen(false)} />}
     {updatesOpen && <UpdateDialog onClose={() => setUpdatesOpen(false)} />}
     {connectionsOpen && <ConnectionsDialog haStatus={dashboard.haStatus} metricsStatus={dashboard.metricsStatus} onClose={() => setConnectionsOpen(false)} />}
-    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} metricsStatus={dashboard.metricsStatus} requestMetrics={dashboard.requestMetrics} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
+    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} metricsStatus={dashboard.metricsStatus} requestMetrics={dashboard.requestMetrics} requestAreas={dashboard.requestAreas} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
   </div>;
 }
