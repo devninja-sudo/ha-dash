@@ -22,7 +22,7 @@ export function AddWidgetDialog({ type, onType, onAdd, onClose }: {
 }) {
   return <Modal title="Widget hinzufügen" onClose={onClose}>
     <label>Typ<select value={type} onChange={(event) => onType(event.currentTarget.value as WidgetConfig["type"])}>
-      <option value="chart">Diagramm</option><option value="entities">Entitäten / Steuerung</option>
+      <option value="chart">Diagramm</option><option value="gauge">Anzeige (Gauge)</option><option value="entities">Entitäten / Steuerung</option>
       <option value="energy">Energiefluss</option><option value="text">Text</option><option value="clock">Uhr</option>
     </select></label>
     <p className="dialog-note">Danach im Raster verschieben und an der Ecke auf die gewünschte Größe ziehen.</p>

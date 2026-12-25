@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { positionWidgets, updatePosition, type GridPosition } from "../../../shared/layout.js";
+import { GaugeWidget } from "./GaugeWidget.js";
 import { ChartWidget } from "./ChartWidget.js";
 import { EntityWidget } from "./EntityWidget.js";
 import { EnergyWidget } from "./EnergyWidget.js";
@@ -186,7 +187,7 @@ export function App() {
   };
   const needsHa = config.widgets.some((widget) => widget.type === "energy"
     ? Boolean(widget.solar || widget.grid || widget.home || widget.battery || widget.batteryLevel)
-    : widget.type === "entities" && widget.ids.length > 0);
+    : widget.type === "entities" ? widget.ids.length > 0 : widget.type === "gauge" && Boolean(widget.entity));
   const haError = dashboard.haStatus === "auth_error" ? "Home Assistant: Authentifizierung fehlgeschlagen"
     : dashboard.haStatus === "timeout" ? "Home Assistant: Zeitüberschreitung"
       : dashboard.haStatus === "disabled" ? "Home Assistant nicht konfiguriert"
@@ -249,6 +250,7 @@ export function App() {
             const content = widget.type === "energy" ? <EnergyWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} />
               : widget.type === "chart" ? <ChartWidget config={widget} connection={dashboard.connection} metricsStatus={dashboard.metricsStatus} requestRange={dashboard.requestRange} onConfigure={onConfigure} />
                 : widget.type === "entities" ? <EntityWidget config={widget} entities={entities} connected={haConnected} onCall={dashboard.callService} onConfigure={onConfigure} />
+                  : widget.type === "gauge" ? <GaugeWidget config={widget} entities={entities} connected={haConnected} onConfigure={onConfigure} />
                   : <InfoWidget config={widget} onConfigure={onConfigure} />;
             if (!widget.layout || (positioned.error && !draft)) return <div key={widget.id}>{content}</div>;
             return <GridItem key={widget.id} position={widget.layout} editing={editing && !dashboardBusy}
@@ -268,6 +270,6 @@ export function App() {
       onClose={() => setDashboardsOpen(false)} />}
     {updatesOpen && <UpdateDialog onClose={() => setUpdatesOpen(false)} />}
     {connectionsOpen && <ConnectionsDialog haStatus={dashboard.haStatus} metricsStatus={dashboard.metricsStatus} onClose={() => setConnectionsOpen(false)} />}
-    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
+    {settingsOpen && <SettingsDialog config={config} entities={dashboard.entities} metricsStatus={dashboard.metricsStatus} requestMetrics={dashboard.requestMetrics} onClose={() => setSettingsOpen(false)} onSave={updateWidgets} />}
   </div>;
 }

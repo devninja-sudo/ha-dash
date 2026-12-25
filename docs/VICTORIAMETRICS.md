@@ -130,8 +130,14 @@ mit Backoff. Jede Verbindung erhält ihre eigenen Sequenznummern.
 
 Das Verlaufswidget verwendet Apache ECharts Core mit LineChart, Grid, Tooltip und
 Canvas-Renderer. Der Chart-Code wird erst bei vorhandenen Messdaten geladen.
-PromQL und Achseneinheit können browserlokal über **Dashboard einrichten**
-zugeordnet werden; keine Zugangsdaten eingeben. Die Zeiträume 1 Stunde,
+Diagramme werden im Dialog **Dashboard konfigurieren** ohne PromQL zusammengestellt:
+optionale Einheit, Messwert, Entitäten und Zusammenfassung (Mittelwert, Minimum,
+Maximum, Summe) sowie „Zuwachs pro Stunde“ für Zählerwerte (`increase(…[1h])`). Darstellung: Linien, Fläche oder Balken. Die Auswahl wird als `builder` im Widget gespeichert und daraus der
+Ausdruck erzeugt (`shared/chart-builder.ts`); Messwerte und Entitäten stammen aus den
+Erkundungsabfragen `metric_names` und `series` (nur `homeassistant_*`-Metriken). Die
+Einheit wird aus dem Metriknamen-Suffix des HA-Prometheus-Exporters abgeleitet
+(z. B. `_celsius`). Unter **Erweitert** lässt sich PromQL direkt bearbeiten; das
+verwirft die Builder-Auswahl. Keine Zugangsdaten eingeben. Die Zeiträume 1 Stunde,
 6 Stunden, 24 Stunden und 7 Tage werden über `metrics.request` abgefragt.
 Mehrere Serien und ihre Labels werden dargestellt; nicht numerische Werte
 bleiben Lücken. Bei Zeitraumwechsel oder Verlassen wird eine laufende Abfrage

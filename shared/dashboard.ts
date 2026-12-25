@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { thresholdSetSchema } from "./thresholds.js";
+import { chartBuilderSchema } from "./chart-builder.js";
 import { canPlace, GRID_COLUMNS, GRID_ROWS, MIN_WIDGET_HEIGHT, MIN_WIDGET_WIDTH } from "./layout.js";
 
 const sizeSchema = z.enum(["compact", "half", "wide"]);
@@ -27,8 +29,9 @@ const chartWidgetSchema = z.object({
   type: z.literal("chart"),
   title: z.string().max(80),
   expression: z.string().max(8192),
+  builder: chartBuilderSchema.optional(),
   unit: z.string().max(40),
-  presentation: z.enum(["line", "bar"]),
+  presentation: z.enum(["line", "area", "bar"]),
   defaultRange: z.enum(["1h", "6h", "24h", "7T"]).optional(),
   refreshSeconds: z.number().int().min(0).max(3600).refine((value) => value === 0 || value >= 30).optional(),
   lineWidth: z.number().min(1).max(8).optional(),
@@ -46,7 +49,19 @@ const entitiesWidgetSchema = z.object({
   type: z.literal("entities"),
   title: z.string().max(80),
   ids: z.array(entityId.min(1)).max(30),
+  thresholds: thresholdSetSchema.optional(),
+  entityThresholds: z.record(entityId.min(1), thresholdSetSchema).optional(),
 }).strict();
+
+const gaugeWidgetSchema = z.object({
+  ...common,
+  type: z.literal("gauge"),
+  title: z.string().max(80),
+  entity: entityId,
+  min: z.number().finite(),
+  max: z.number().finite(),
+  thresholds: thresholdSetSchema.optional(),
+}).strict().refine((gauge) => gauge.min < gauge.max, "Das Minimum muss kleiner als das Maximum sein");
 
 const textWidgetSchema = z.object({
   ...common,
@@ -69,6 +84,7 @@ export const dashboardConfigSchema = z.object({
     energyWidgetSchema,
     chartWidgetSchema,
     entitiesWidgetSchema,
+    gaugeWidgetSchema,
     textWidgetSchema,
     clockWidgetSchema,
   ])).max(12),
@@ -91,5 +107,6 @@ export type WidgetConfig = DashboardConfig["widgets"][number];
 export type EnergyConfig = Extract<WidgetConfig, { type: "energy" }>;
 export type ChartConfig = Extract<WidgetConfig, { type: "chart" }>;
 export type EntityConfig = Extract<WidgetConfig, { type: "entities" }>;
+export type GaugeConfig = Extract<WidgetConfig, { type: "gauge" }>;
 export type TextConfig = Extract<WidgetConfig, { type: "text" }>;
 export type ClockConfig = Extract<WidgetConfig, { type: "clock" }>;

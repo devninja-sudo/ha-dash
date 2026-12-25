@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { EntityConfig } from "./dashboard-config.js";
 import { Icon } from "./icons.js";
 import type { Entity, ServiceCall } from "./use-dashboard.js";
+import { thresholdColor } from "../../../shared/thresholds.js";
 import { entityName, entityValue } from "./values.js";
 
 export function EntityWidget({ config, entities, connected, onCall, onConfigure, anchor }: {
@@ -28,9 +29,11 @@ export function EntityWidget({ config, entities, connected, onCall, onConfigure,
           : deviceClass === "temperature" || domain === "climate" ? "temperature"
             : deviceClass === "humidity" || deviceClass === "moisture" ? "humidity" : "sensor";
         const active = entity?.state === "on";
+        const numeric = entity && entity.state.trim() ? Number(entity.state) : NaN;
+        const accent = connected ? thresholdColor(config.entityThresholds?.[id] ?? config.thresholds, numeric) : undefined;
         const body = <>
           <span className={`entity-icon${active ? " entity-icon--active" : ""}`}><Icon name={icon} /></span>
-          <div className="entity-copy"><span title={id}>{entityName(entity, id)}</span><strong>{connected ? entityValue(entity) : "Nicht verfügbar"}</strong></div>
+          <div className="entity-copy"><span title={id}>{entityName(entity, id)}</span><strong style={accent ? { color: accent } : undefined}>{connected ? entityValue(entity) : "Nicht verfügbar"}</strong></div>
         </>;
         const usable = connected && entity !== undefined && entity.state !== "unavailable" && !onConfigure;
         const disabled = !usable || busy === id;

@@ -196,3 +196,7 @@ textarea { resize: vertical; }
 .edit-bar button { min-height: 48px; }
 .settings-dialog label + label, .settings-dialog .dialog-actions + label { margin-top: 18px; }
 .edit-bar button { white-space: nowrap; }
+.threshold-editor { display: flex; flex-direction: column; gap: 10px; }
+.threshold-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
+.threshold-entity { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid #3a4943; }
+.gauge-widget { min-height: 300px; display: flex; flex-direction: column; }
