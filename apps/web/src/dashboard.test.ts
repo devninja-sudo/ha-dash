@@ -8,6 +8,8 @@ import { EntityWidget } from "./EntityWidget.js";
 import { InfoWidget } from "./InfoWidget.js";
 import { entityName, entityValue, formatPower, powerWatts, seriesName } from "./values.js";
 import type { Entity } from "./use-dashboard.js";
+import { buildExpression, unitOfMetric } from "../../../shared/chart-builder.js";
+import { gaugeSegments, thresholdColor } from "../../../shared/thresholds.js";
 import { canPlace, positionWidgets, updatePosition } from "../../../shared/layout.js";
 
 const entity = (state: string, attributes: Record<string, unknown> = {}): Entity => ({
@@ -185,4 +187,28 @@ test("multiple energy widgets use distinct marker IDs and only draw known flows"
   assert.equal(ids.length, 2);
   assert.notEqual(ids[0], ids[1]);
   assert.doesNotMatch(html, /flow-active/);
+});
+
+test("Diagramm-Builder erzeugt PromQL und erkennt Einheiten", () => {
+  assert.equal(buildExpression({ metric: "homeassistant_sensor_temperature_celsius", filters: [], aggregation: "none" }),
+    "homeassistant_sensor_temperature_celsius");
+  assert.equal(buildExpression({
+    metric: "m", filters: [{ label: "entity", values: ["sensor.a", 'b"c'] }, { label: "domain", values: ["sensor"] }], aggregation: "avg",
+  }), 'avg(m{entity=~"sensor\\\\.a|b\\"c",domain="sensor"})');
+  assert.equal(unitOfMetric("homeassistant_sensor_energy_kwh"), "kWh");
+  assert.equal(unitOfMetric("homeassistant_sensor_unknown"), undefined);
+});
+
+test("Schwellwerte liefern Farben und Gauge-Segmente; Gauge-Widget wird validiert", () => {
+  const set = { base: "#111111", steps: [{ value: 90, color: "#333333" }, { value: 70, color: "#222222" }] };
+  assert.equal(thresholdColor(set, 50), "#111111");
+  assert.equal(thresholdColor(set, 70), "#222222");
+  assert.equal(thresholdColor(set, 95), "#333333");
+  assert.equal(thresholdColor(set, Number.NaN), undefined);
+  assert.deepEqual(gaugeSegments(set, 0, 100), [[0.7, "#111111"], [0.9, "#222222"], [1, "#333333"]]);
+  const gauge = newWidget("gauge", "g");
+  validateConfig({ version: 2, widgets: [{ ...gauge, entity: "sensor.x", thresholds: set }] });
+  assert.throws(() => validateConfig({ version: 2, widgets: [{ ...gauge, min: 5, max: 5 }] }));
+  const tile = { ...newWidget("entities", "e"), ids: ["sensor.a"], thresholds: set, entityThresholds: { "sensor.a": set } };
+  validateConfig({ version: 2, widgets: [tile] });
 });

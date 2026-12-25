@@ -41,7 +41,8 @@ export default function TimeSeriesChart({ result, config }: { result: SeriesResu
         splitLine: { lineStyle: { color: "#2b3437", type: "dashed" } },
       },
       series: result.series.map((series, index) => ({
-        name: seriesName(series.labels, index), type: config.presentation, showSymbol: false, connectNulls: false,
+        name: seriesName(series.labels, index), type: config.presentation === "bar" ? "bar" : "line",
+        ...(config.presentation === "area" ? { areaStyle: { opacity: 0.25 } } : {}), showSymbol: false, connectNulls: false,
         lineStyle: { width: config.lineWidth ?? 2 },
         data: series.points.map((point) => {
           const value = Number(point.value);

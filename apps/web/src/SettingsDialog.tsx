@@ -1,19 +1,27 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { newWidget, parseEntityIds, validateConfig, type DashboardConfig, type EnergyConfig, type WidgetConfig } from "./dashboard-config.js";
+import { newWidget, parseEntityIds, validateConfig, type DashboardConfig, type EnergyConfig, type GaugeConfig, type WidgetConfig } from "./dashboard-config.js";
+import { ThresholdEditor } from "./ThresholdEditor.js";
+import { ChartBuilderFields } from "./ChartBuilderFields.js";
 import { Icon } from "./icons.js";
-import type { Entity } from "./use-dashboard.js";
+import type { ChartBuilder } from "../../../shared/chart-builder.js";
+import type { Entity, MetricsStatus, useDashboard } from "./use-dashboard.js";
 import { entityName } from "./values.js";
 
-const names = { energy: "Energiefluss", chart: "Diagramm", entities: "Entitäten", text: "Text", clock: "Uhr" } as const;
+const names = { energy: "Energiefluss", chart: "Diagramm", gauge: "Anzeige", entities: "Entitäten", text: "Text", clock: "Uhr" } as const;
 
-export function SettingsDialog({ config, entities, onClose, onSave }: {
+export function SettingsDialog({ config, entities, metricsStatus, requestMetrics, onClose, onSave }: {
   config: DashboardConfig;
   entities: Record<string, Entity>;
+  metricsStatus: MetricsStatus;
+  requestMetrics: ReturnType<typeof useDashboard>["requestMetrics"];
   onClose: () => void;
   onSave: (value: DashboardConfig) => Promise<string | undefined>;
 }) {
   const [widgets, setWidgets] = useState(config.widgets);
   const [newType, setNewType] = useState<WidgetConfig["type"]>("chart");
+  const [chartQueries, setChartQueries] = useState<Record<string, { expression: string; builder: ChartBuilder | undefined }>>(
+    () => Object.fromEntries(config.widgets.flatMap((widget) => widget.type === "chart" ? [[widget.id, { expression: widget.expression, builder: widget.builder }]] : [])),
+  );
   const [error, setError] = useState<string>();
   const [saving, setSaving] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,6 +45,7 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
         };
         if (widget.type === "chart") return {
           ...common, title: text("title"), expression: value(widget, "expression"), unit: text("unit"),
+          ...(chartQueries[widget.id]?.builder ? { builder: chartQueries[widget.id]?.builder } : {}),
           presentation: text("presentation"),
           defaultRange: text("defaultRange"), refreshSeconds: Number(text("refreshSeconds")),
           lineWidth: Number(text("lineWidth")), color: text("color"),
@@ -50,7 +59,17 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
           showDate: form.get(`${widget.id}.showDate`) === "on",
           showSeconds: form.get(`${widget.id}.showSeconds`) === "on",
         };
-        return { ...common, title: text("title"), ids: parseEntityIds(value(widget, "ids")) };
+        if (widget.type === "gauge") return {
+          ...common, title: text("title"), entity: text("entity"), min: Number(text("min")), max: Number(text("max")),
+          ...(widget.thresholds ? { thresholds: widget.thresholds } : {}),
+        };
+        const ids = parseEntityIds(value(widget, "ids"));
+        const overrides = Object.entries(widget.entityThresholds ?? {}).filter(([entityId]) => ids.includes(entityId));
+        return {
+          ...common, title: text("title"), ids,
+          ...(widget.thresholds ? { thresholds: widget.thresholds } : {}),
+          ...(overrides.length ? { entityThresholds: Object.fromEntries(overrides) } : {}),
+        };
       }) });
       setSaving(true);
       const saveError = await onSave(saved);
@@ -62,6 +81,12 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
       setSaving(false);
     }
   };
+  const patchWidget = (id: string, patch: Record<string, unknown>) => setWidgets((current) => current.map((widget) => {
+    if (widget.id !== id) return widget;
+    const next = { ...widget, ...patch } as Record<string, unknown>;
+    for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+    return next as WidgetConfig;
+  }));
   const move = (index: number, direction: -1 | 1) => setWidgets((current) => {
     const reordered = [...current];
     const target = index + direction;
@@ -75,8 +100,8 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
     do { id = `widget-${Date.now()}-${++nextId.current}`; } while (widgets.some((widget) => widget.id === id));
     setWidgets((current) => [...current, newWidget(newType, id)]);
   };
-  const idInput = (widget: EnergyConfig, name: "solar" | "grid" | "home" | "battery" | "batteryLevel", label: string) =>
-    <label>{label}<input name={`${widget.id}.${name}`} defaultValue={widget[name]} list="entity-options" maxLength={255} /></label>;
+  const idInput = (widget: EnergyConfig | GaugeConfig, name: "entity" | "solar" | "grid" | "home" | "battery" | "batteryLevel", label: string) =>
+    <label>{label}<input name={`${widget.id}.${name}`} defaultValue={(widget as Record<string, unknown>)[name] as string} list="entity-options" maxLength={255} /></label>;
 
   return <dialog ref={dialog} className="settings-dialog" onCancel={(event) => { event.preventDefault(); onClose(); }} aria-labelledby="settings-heading">
     <form onSubmit={save}>
@@ -101,12 +126,14 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
             </select></label></div>
         </>}
         {widget.type === "chart" && <>
-          <label>PromQL-Abfrage<textarea name={`${widget.id}.expression`} rows={2} maxLength={8192} defaultValue={widget.expression} /></label>
+          <ChartBuilderFields id={widget.id} expression={chartQueries[widget.id]?.expression ?? ""} builder={chartQueries[widget.id]?.builder}
+            metricsStatus={metricsStatus} requestMetrics={requestMetrics}
+            onChange={(value) => setChartQueries((current) => ({ ...current, [widget.id]: value }))} />
           <div className="form-grid">
             <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
-            <label>Achsen-Einheit<input name={`${widget.id}.unit`} maxLength={40} defaultValue={widget.unit} /></label>
+            <label>Achsen-Einheit<input key={chartQueries[widget.id]?.builder?.unit ?? ""} name={`${widget.id}.unit`} maxLength={40} defaultValue={chartQueries[widget.id]?.builder?.unit ?? widget.unit} /></label>
             <label>Diagrammtyp<select name={`${widget.id}.presentation`} defaultValue={widget.presentation}>
-              <option value="line">Linien</option><option value="bar">Balken</option>
+              <option value="line">Linien</option><option value="area">Fläche</option><option value="bar">Balken</option>
             </select></label>
             <label>Standard-Zeitraum<select name={`${widget.id}.defaultRange`} defaultValue={widget.defaultRange ?? "24h"}>
               <option value="1h">1 Stunde</option><option value="6h">6 Stunden</option>
@@ -126,7 +153,33 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
         </>}
         {widget.type === "entities" && <>
           <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
-          <EntityPicker id={widget.id} initialIds={widget.ids} entities={entities} />
+          <EntityPicker id={widget.id} initialIds={widget.ids} entities={entities}
+            onIds={(ids) => patchWidget(widget.id, { ids })} />
+          <fieldset className="threshold-fieldset"><legend>Schwellwerte der Kachel</legend>
+            <p className="dialog-note">Gilt für alle numerischen Entitäten dieser Kachel (Farbe des Werts).</p>
+            <ThresholdEditor value={widget.thresholds} onChange={(thresholds) => patchWidget(widget.id, { thresholds })} />
+            {widget.ids.length > 0 && <details><summary>Pro Entität anpassen</summary>
+              {widget.ids.map((entityId) => <div key={entityId} className="threshold-entity">
+                <strong>{entityName(entities[entityId], entityId)}</strong>
+                <ThresholdEditor value={widget.entityThresholds?.[entityId]} enableLabel="Eigene Schwellwerte" removeLabel="Kachel-Schwellwerte verwenden"
+                  onChange={(set) => {
+                    const { [entityId]: _removed, ...rest } = widget.entityThresholds ?? {};
+                    patchWidget(widget.id, { entityThresholds: set ? { ...rest, [entityId]: set } : rest });
+                  }} />
+              </div>)}
+            </details>}
+          </fieldset>
+        </>}
+        {widget.type === "gauge" && <>
+          <div className="form-grid">
+            <label>Titel (leer = Entitätsname)<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
+            {idInput(widget, "entity", "Entität")}
+            <label>Minimum<input type="number" step="any" name={`${widget.id}.min`} defaultValue={widget.min} required /></label>
+            <label>Maximum<input type="number" step="any" name={`${widget.id}.max`} defaultValue={widget.max} required /></label>
+          </div>
+          <fieldset className="threshold-fieldset"><legend>Farbbereiche</legend>
+            <ThresholdEditor value={widget.thresholds} onChange={(thresholds) => patchWidget(widget.id, { thresholds })} />
+          </fieldset>
         </>}
         {widget.type === "text" && <>
           <label>Titel<input name={`${widget.id}.title`} maxLength={80} defaultValue={widget.title} /></label>
@@ -141,8 +194,8 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
       <div className="add-widget">
         <label>Widgettyp<select value={newType} onChange={(event) => {
           const value = event.currentTarget.value;
-          if (value === "energy" || value === "chart" || value === "entities" || value === "text" || value === "clock") setNewType(value);
-        }}><option value="energy">Energiefluss</option><option value="chart">Diagramm</option><option value="entities">Entitäten</option><option value="text">Text</option><option value="clock">Uhr</option></select></label>
+          if (value === "energy" || value === "chart" || value === "gauge" || value === "entities" || value === "text" || value === "clock") setNewType(value);
+        }}><option value="energy">Energiefluss</option><option value="chart">Diagramm</option><option value="gauge">Anzeige (Gauge)</option><option value="entities">Entitäten</option><option value="text">Text</option><option value="clock">Uhr</option></select></label>
         <button type="button" className="secondary-button" onClick={add} disabled={widgets.length >= 12}>Widget hinzufügen</button>
       </div>
       {error && <p className="form-error" role="alert">{error}</p>}
@@ -152,7 +205,7 @@ export function SettingsDialog({ config, entities, onClose, onSave }: {
   </dialog>;
 }
 
-function EntityPicker({ id, initialIds, entities }: { id: string; initialIds: string[]; entities: Record<string, Entity> }) {
+function EntityPicker({ id, initialIds, entities, onIds }: { id: string; initialIds: string[]; entities: Record<string, Entity>; onIds: (ids: string[]) => void }) {
   const [text, setText] = useState(initialIds.join("\n"));
   const [selected, setSelected] = useState("");
   return <>
@@ -162,9 +215,11 @@ function EntityPicker({ id, initialIds, entities }: { id: string; initialIds: st
         <option key={entity.entityId} value={entity.entityId}>{entityName(entity, entity.entityId)} ({entity.entityId})</option>)}
     </select></label>
     <button type="button" className="secondary-button" disabled={!selected} onClick={() => {
-      setText((current) => [...new Set([...parseEntityIds(current), selected])].join("\n"));
+      const next = [...new Set([...parseEntityIds(text), selected])];
+      setText(next.join("\n"));
+      onIds(next);
       setSelected("");
     }}>Entität hinzufügen</button>
-    <label>Entitäts-IDs (Komma oder Zeilenumbruch)<textarea name={`${id}.ids`} rows={3} value={text} onChange={(event) => setText(event.currentTarget.value)} /></label>
+    <label>Entitäts-IDs (Komma oder Zeilenumbruch)<textarea name={`${id}.ids`} rows={3} value={text} onChange={(event) => { setText(event.currentTarget.value); onIds(parseEntityIds(event.currentTarget.value)); }} /></label>
   </>;
 }

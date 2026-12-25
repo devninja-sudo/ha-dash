@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  PROTOCOL_VERSION, serverMessageSchema, type MetricsResult, type ServerMessage,
+  PROTOCOL_VERSION, serverMessageSchema, type MetricsQuery, type MetricsResult, type ServerMessage,
 } from "../../../shared/protocol.js";
 import type { DashboardConfig } from "../../../shared/dashboard.js";
 
@@ -10,7 +10,7 @@ export type MetricsStatus = Extract<ServerMessage, { type: "metrics.status" }>["
 type Connection = "connecting" | "connected" | "disconnected";
 type SeriesResult = Extract<MetricsResult, { kind: "series" }>;
 type RangeQuery = { expression: string; startMs: number; endMs: number; stepSeconds: number };
-type Pending = { resolve: (value: SeriesResult) => void; reject: (error: Error) => void; timer: number };
+type Pending = { resolve: (value: MetricsResult) => void; reject: (error: Error) => void; timer: number };
 type PendingDashboard = {
   resolve: (value: ServerMessage) => void;
   reject: (error: Error) => void;
@@ -115,11 +115,11 @@ export function useDashboard() {
     await requestDashboardConfig("default");
   }, [dashboardRequest, refreshDashboards, requestDashboardConfig]);
 
-  const requestRange = useCallback((query: RangeQuery) => {
+  const requestMetrics = useCallback((query: MetricsQuery) => {
     const socket = socketRef.current;
     const requestId = `chart-${++nextId.current}`;
     let cancel = () => {};
-    const promise = new Promise<SeriesResult>((resolve, reject) => {
+    const promise = new Promise<MetricsResult>((resolve, reject) => {
       if (!socket || socket.readyState !== WebSocket.OPEN) {
         reject(new Error("Backend nicht verbunden"));
         return;
@@ -141,10 +141,19 @@ export function useDashboard() {
       pendingRef.current.set(requestId, { resolve, reject, timer });
       cancel = () => finish("Abfrage abgebrochen");
       socket.send(JSON.stringify({ type: "metrics.request", protocolVersion: PROTOCOL_VERSION, requestId,
-        query: { operation: "range", ...query } }));
+        query }));
     });
     return { promise, cancel };
   }, []);
+
+  const requestRange = useCallback((query: RangeQuery) => {
+    const request = requestMetrics({ operation: "range", ...query });
+    const promise = request.promise.then((result): SeriesResult => {
+      if (result.kind !== "series") throw new Error("Unerwartete Metrikantwort");
+      return result;
+    });
+    return { promise, cancel: request.cancel };
+  }, [requestMetrics]);
 
   useEffect(() => {
     let active = true;
@@ -248,7 +257,7 @@ export function useDashboard() {
           if (!pending) return;
           window.clearTimeout(pending.timer);
           pendingRef.current.delete(message.requestId);
-          if (message.type === "metrics.result" && message.result.kind === "series") pending.resolve(message.result);
+          if (message.type === "metrics.result" && message.result.kind !== "cancelled") pending.resolve(message.result);
           else pending.reject(new Error(message.type === "system.error" ? `Metrikabfrage fehlgeschlagen (${message.code})` : "Unerwartete Metrikantwort"));
         }
       });
@@ -293,5 +302,6 @@ export function useDashboard() {
     renameDashboard,
     deleteDashboard,
     requestRange,
+    requestMetrics,
   };
 }

@@ -22,7 +22,7 @@ const legacySchema = z.object({
   }).strict(),
 }).strict();
 
-export type { DashboardConfig, WidgetConfig, EnergyConfig, TextConfig, ClockConfig } from "../../../shared/dashboard.js";
+export type { DashboardConfig, WidgetConfig, EnergyConfig, GaugeConfig, TextConfig, ClockConfig } from "../../../shared/dashboard.js";
 export type ChartConfig = Extract<WidgetConfig, { type: "chart" }>;
 export type EntityConfig = Extract<WidgetConfig, { type: "entities" }>;
 export const CONFIG_KEY = "ha-dash.dashboard.v2";
@@ -33,6 +33,7 @@ export function newWidget(type: WidgetConfig["type"], id: string): WidgetConfig 
     type, id, size: "half", solar: "", grid: "", home: "", battery: "", batteryLevel: "", batteryPositive: "charge",
   };
   if (type === "chart") return { type, id, size: "half", title: "", expression: "", unit: "", presentation: "line" };
+  if (type === "gauge") return { type, id, size: "compact", title: "", entity: "", min: 0, max: 100 };
   if (type === "text") return { type, id, size: "compact", title: "", text: "" };
   if (type === "clock") return { type, id, size: "compact", title: "", showDate: true, showSeconds: false };
   return { type, id, size: "wide", title: "", ids: [] };
