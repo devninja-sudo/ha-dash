@@ -254,3 +254,38 @@ test("shutdown closes the Home Assistant connection without reconnecting", async
   for (const clientSocket of server.clients) clientSocket.terminate();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
+
+test("resolves entity areas from entity and device registries, and returns nothing without registry access", async () => {
+  for (const allowed of [true, false]) {
+    const store = new HomeAssistantStateStore();
+    const server = new WebSocketServer({ port: 0 });
+    await new Promise<void>((resolve) => server.once("listening", resolve));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const registries: Record<string, unknown[]> = {
+      "config/area_registry/list": [{ area_id: "living", name: "Wohnzimmer" }, { area_id: "kitchen", name: "Küche" }],
+      "config/device_registry/list": [{ id: "dev1", area_id: "kitchen" }],
+      "config/entity_registry/list": [
+        { entity_id: "sensor.a", area_id: "living", device_id: "dev1" },
+        { entity_id: "sensor.b", area_id: null, device_id: "dev1" },
+        { entity_id: "sensor.c", area_id: null, device_id: null },
+      ],
+    };
+    server.on("connection", (socket) => {
+      socket.send(JSON.stringify({ type: "auth_required" }));
+      socket.on("message", (raw) => {
+        const message = JSON.parse(raw.toString());
+        if (message.type === "auth") socket.send(JSON.stringify({ type: "auth_ok" }));
+        else if (message.type === "get_states") socket.send(JSON.stringify({ id: message.id, type: "result", success: true, result: [] }));
+        else if (message.type === "subscribe_events") socket.send(JSON.stringify({ id: message.id, type: "result", success: true, result: null }));
+        else if (message.type in registries) socket.send(JSON.stringify({ id: message.id, type: "result", success: allowed, result: allowed ? registries[message.type] : null }));
+      });
+    });
+    const client = new HomeAssistantWebSocketClient(config(`ws://127.0.0.1:${address.port}`, "valid-test-token"), store);
+    client.start();
+    await waitFor(() => client.getStatus().status === "connected" ? true : undefined);
+    assert.deepEqual(await client.getEntityAreas(), allowed ? { "sensor.a": "Wohnzimmer", "sensor.b": "Küche" } : {});
+    client.close();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});

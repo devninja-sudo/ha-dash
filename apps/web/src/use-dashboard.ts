@@ -56,6 +56,12 @@ export function useDashboard() {
     await dashboardRequest({ type: "ha.call_service", ...call }, "ha-service");
   }, [dashboardRequest]);
 
+  const requestAreas = useCallback(async (): Promise<Record<string, string>> => {
+    const response = await dashboardRequest({ type: "ha.areas.request" }, "ha-areas");
+    if (response.type !== "ha.areas") throw new Error("Unerwartete Antwort");
+    return response.areas;
+  }, [dashboardRequest]);
+
   const refreshDashboards = useCallback(async () => {
     const response = await dashboardRequest({ type: "dashboard.list.request" }, "dashboard-list");
     if (response.type !== "dashboard.list") throw new Error("Unerwartete Dashboard-Liste");
@@ -217,7 +223,7 @@ export function useDashboard() {
         if (message.type === "ha.status") setHaStatus(message.status);
         if (message.type === "metrics.status") setMetricsStatus(message.status);
         if (message.type === "dashboard.config" || message.type === "dashboard.saved" ||
-          message.type === "dashboard.list" || message.type === "dashboard.deleted" || message.type === "ha.service_result") {
+          message.type === "dashboard.list" || message.type === "dashboard.deleted" || message.type === "ha.service_result" || message.type === "ha.areas") {
           const pending = pendingDashboardRef.current.get(message.requestId);
           if (pending) {
             window.clearTimeout(pending.timer);
@@ -303,5 +309,6 @@ export function useDashboard() {
     deleteDashboard,
     requestRange,
     requestMetrics,
+    requestAreas,
   };
 }

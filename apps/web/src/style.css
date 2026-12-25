@@ -200,3 +200,10 @@ textarea { resize: vertical; }
 .threshold-row { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .threshold-entity { display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-top: 1px solid #3a4943; }
 .gauge-widget { min-height: 300px; display: flex; flex-direction: column; }
+.entity-search { display: flex; flex-direction: column; gap: 10px; padding: 12px; border: 1px solid #3a4943; border-radius: 10px; }
+.entity-search-bar { display: flex; align-items: end; gap: 10px; }
+.entity-search-bar label { flex: 1; }
+.entity-search-results { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.entity-search-results button { width: 100%; min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 12px; text-align: left; font: inherit; color: inherit; border: 1px solid #3a4943; border-radius: 8px; background: #232e2a; cursor: pointer; }
+.entity-search-results button[aria-pressed="true"] { border-color: #83cbb0; }
+.entity-search-results small { display: block; color: var(--muted); overflow-wrap: anywhere; }
