@@ -106,7 +106,7 @@ Port nicht ins Internet freigeben.
 
 ## Chromium-Kiosk
 
-Der Installer richtet einen Desktop-Autostart für den vorhandenen Benutzer ein. `scripts/kiosk.sh` startet `chromium` (Fallback `chromium-browser`) mit `--kiosk` auf `http://127.0.0.1:3001/`. Schließt/abstürzt Chromium, wird es nach drei Sekunden erneut gestartet. Ein `flock` verhindert doppelte Kioskprozesse pro Benutzer. Browserprofil und Lock liegen im Benutzer-Cache, nicht in der App-Version oder SQLite-Datenbank. Touchbedienung wird nicht deaktiviert.
+Der Installer richtet einen Desktop-Autostart für den vorhandenen Benutzer ein. `scripts/kiosk.sh` startet `chromium` (Fallback `chromium-browser`) mit `--kiosk` auf `http://127.0.0.1:3001/`. Schließt/abstürzt Chromium, wird es nach drei Sekunden erneut gestartet. Ein `flock` verhindert doppelte Kioskprozesse pro Benutzer. Browserprofil und Lock liegen im Benutzer-Cache, nicht in der App-Version oder SQLite-Datenbank. Das Profil `ha-dash/profile-v2` ist vom alten Kioskprofil und vom normalen Browser getrennt; das alte Profil bleibt erhalten. Touchbedienung wird nicht deaktiviert.
 
 Der Launcher verwendet keine Root-Ausführung und startet keine zusätzlichen Browserdienste. Die Sitzung muss automatisch am Desktop angemeldet sein; ein headless systemd-Browserdienst wird absichtlich nicht eingerichtet, da Chromium eine grafische Sitzung benötigt.
 
@@ -133,6 +133,8 @@ Funktioniert die Darstellung, den Autostart wieder aktivieren und den Pi neu sta
 mv ~/.config/autostart/ha-dash-kiosk.desktop.disabled ~/.config/autostart/ha-dash-kiosk.desktop
 sudo reboot
 ```
+
+Ein Softwareupdate aktiviert einen deaktivierten Desktop-Autostart nicht und startet einen bereits laufenden Kiosk nicht neu. Die neue Kioskversion wird beim nächsten Start der Desktop-Sitzung verwendet.
 
 ## Updateverfahren
 

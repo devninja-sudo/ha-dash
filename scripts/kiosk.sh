@@ -20,14 +20,7 @@ while :; do
   "$BROWSER" \
     --kiosk \
     --no-first-run \
-    --no-default-browser-check \
-    --disable-session-crashed-bubble \
-    --disable-infobars \
-    --disable-sync \
-    --disable-background-networking \
-    --disable-component-update \
-    --disable-translate \
-    --user-data-dir="$CACHE_DIR/profile" \
+    --user-data-dir="$CACHE_DIR/profile-v2" \
     "$URL" || true
   sleep 3
 done
