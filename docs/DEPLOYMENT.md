@@ -110,6 +110,30 @@ Der Installer richtet einen Desktop-Autostart für den vorhandenen Benutzer ein.
 
 Der Launcher verwendet keine Root-Ausführung und startet keine zusätzlichen Browserdienste. Die Sitzung muss automatisch am Desktop angemeldet sein; ein headless systemd-Browserdienst wird absichtlich nicht eingerichtet, da Chromium eine grafische Sitzung benötigt.
 
+### Abgeschnittenes Bild am Fernseher
+
+Sind bereits auf dem Desktop die Ränder oder Symbole abgeschnitten, zuerst am Fernseher für den verwendeten HDMI-Eingang Overscan ausschalten (bei Panasonic häufig „16:9 Overscan“) oder ein Bildformat wie „Just Scan“, „1:1“ oder „Original“ wählen. Menübezeichnungen unterscheiden sich je nach Modell. Die Bildschirmeinstellung des Pi und die Schriftgröße müssen dafür nicht verändert werden.
+
+Bleibt der Kiosk fehlerhaft, lässt sich sein Autostart vorübergehend deaktivieren und der Pi neu starten:
+
+```sh
+mv ~/.config/autostart/ha-dash-kiosk.desktop ~/.config/autostart/ha-dash-kiosk.desktop.disabled
+sudo reboot
+```
+
+Das Dashboard bleibt über seine IP-Adresse erreichbar. Zum Testen auf dem Pi Chromium einmalig mit einem separaten Profil starten; `Alt+F4` schließt den Test:
+
+```sh
+chromium --user-data-dir="$HOME/.cache/ha-dash-kiosk-test" --no-first-run --kiosk http://127.0.0.1:3001/
+```
+
+Funktioniert die Darstellung, den Autostart wieder aktivieren und den Pi neu starten:
+
+```sh
+mv ~/.config/autostart/ha-dash-kiosk.desktop.disabled ~/.config/autostart/ha-dash-kiosk.desktop
+sudo reboot
+```
+
 ## Updateverfahren
 
 Der Timer startet nach dem Boot mit Verzögerung und prüft dann periodisch. Standardintervall ist ein Tag; `UPDATE_INTERVAL` beim Installieren setzt `OnUnitActiveSec`. Für eine spätere Änderung einen systemd-Drop-in anlegen:
